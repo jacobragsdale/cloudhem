@@ -1,9 +1,9 @@
+import { BEAD_RADIUS } from '../shared'
 import type { Arena, GameEvent, Intent, Shape, Shot } from '../shared'
 import { cancel, damage, pose, type Fighter } from './actors'
 import { along, countdown, distanceToSegment, length, offset, scale } from './geometry'
 
 const BEAD_SPEED = 4.5
-const BEAD_RADIUS = 0.16
 
 export function moveEnemy(foe: Fighter, intent: Intent | undefined, arena: Arena, dt: number, events: GameEvent[]) {
   if (foe.kind === 'tailor') return
@@ -33,12 +33,13 @@ function hurt(player: Fighter, events: GameEvent[]) {
 }
 
 function launchFan(shape: Extract<Shape, { type: 'fan' }>, owner: number, shots: Shot[], nextId: () => number) {
-  const { at, dir, spread, range } = shape
-  const centre = Math.atan2(dir.z, dir.x)
-  for (const angle of [centre - spread / 2, centre, centre + spread / 2]) {
+  for (const end of shape.ends) {
+    const path = offset(shape.at, end)
+    const remaining = length(path) / BEAD_SPEED
+    if (!remaining) continue
     shots.push({
-      id: nextId(), owner, pos: at, radius: BEAD_RADIUS, remaining: range / BEAD_SPEED,
-      velocity: scale({ x: Math.cos(angle), z: Math.sin(angle) }, BEAD_SPEED),
+      id: nextId(), owner, pos: shape.at, radius: BEAD_RADIUS, remaining,
+      velocity: scale(path, 1 / remaining),
     })
   }
 }

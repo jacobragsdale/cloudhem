@@ -1,4 +1,4 @@
-import { BED, FINAL_KNOT, LOOM, SHUTTER_WARNING, WHEEL, type Frame, type RoomGroup } from '../shared'
+import { BED, FINAL_KNOT, KNOT_LOWER_TIME, LOOM, SHUTTER_WARNING, WHEEL, type Frame, type RoomGroup } from '../shared'
 import { Blocks, clamp, ease, mix, noise, tau } from './blocks'
 import { ink as c } from './print'
 
@@ -51,8 +51,8 @@ function fastening(b: Blocks, final: boolean, t: number) {
 
 function knots(b: Blocks, f: Frame, t: number) {
   if (f.phase === 'rain') return
-  const final = f.knot?.kind === 'final'
-  const drop = final ? ease(f.phaseTime / 0.48) : 0
+  const final = f.phase === 'release'
+  const drop = final ? ease(f.phaseTime / KNOT_LOWER_TIME) : 0
   const hover = 0.068 * Math.sin(t * 4)
   const target = f.knot?.at ?? FINAL_KNOT
   if (f.knot) {

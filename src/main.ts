@@ -25,6 +25,7 @@ let events: GameEvent[] = []
 let previous = performance.now()
 let accumulator = 0
 let frozen = false
+let prior = world.frame
 
 function resetClock() {
   previous = performance.now()
@@ -32,10 +33,11 @@ function resetClock() {
 }
 
 function start(mode: StartMode) {
-  if (mode === 'start') audio.start()
+  audio.start()
   enemies.reset()
   combat.reset()
   world.reset(mode)
+  prior = world.frame
   hitStopTicks = 0
   frozen = false
   events = [{ type: 'reset', mode }, { type: 'phase', phase: world.frame.phase }]
@@ -48,6 +50,7 @@ function tick() {
     return
   }
   const { frame, arena } = world
+  prior = frame
   const intents = enemies.think(frame, arena, DT)
   const result = combat.step(frame, intents, arena, DT)
   events.push(...result.events)
@@ -69,22 +72,29 @@ function draw(now: number) {
     events = []
     const { room, frame } = world
     if (frame.started) audio.sync(frame, batch)
-    art.render(room, frame, batch, frozen ? 1 : accumulator / DT)
+    art.render(room, frame, batch, frozen ? 1 : accumulator / DT, prior)
   }
   animation = requestAnimationFrame(draw)
+}
+
+function activate() {
+  if (paused) return
+  const { frame } = world
+  if (!frame.started) start('start')
+  else if (frame.canRestart) start(frame.phase === 'down' ? 'retry' : 'replay')
 }
 
 function onKey(event: KeyboardEvent) {
   const down = event.type === 'keydown'
   if (paused || (down && (event.altKey || event.metaKey || event.ctrlKey))) return
   const { code } = event
-  if (code.startsWith('Arrow') || code === 'Enter') event.preventDefault()
+  const enter = code === 'Enter' || code === 'NumpadEnter'
+  if (code.startsWith('Arrow') || enter || code === 'Space') event.preventDefault()
   if (event.repeat) return
   const { frame } = world
-  if (code === 'Enter') {
-    if (!down) return
-    if (!frame.started) start('start')
-    else if (frame.canRestart) start(frame.phase === 'down' ? 'retry' : 'replay')
+  // Space is a dash once playing. Consume its start edge before combat sees it.
+  if (enter || (code === 'Space' && (!frame.started || frame.canRestart))) {
+    if (down) activate()
   } else if (code === 'KeyM') {
     if (down) {
       muted = !muted
@@ -105,6 +115,8 @@ function pause(value: boolean) {
 
 const listeners = new AbortController()
 const options = { signal: listeners.signal }
+canvas.addEventListener('click', activate, options)
+overlay.addEventListener('click', activate, options)
 window.addEventListener('keydown', onKey, options)
 window.addEventListener('keyup', onKey, options)
 window.addEventListener('blur', () => pause(true), options)

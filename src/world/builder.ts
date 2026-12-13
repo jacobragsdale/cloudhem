@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DodecahedronGeometry,
+  BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DodecahedronGeometry,
   Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, Object3D, RingGeometry, Vector2, Vector3,
 } from 'three'
 import type { Surface, WorldOptions } from '../shared'
@@ -13,6 +13,7 @@ export function primitives() {
   return {
     box: new BoxGeometry(),
     disc: new CylinderGeometry(1, 1, 1, 32),
+    patch: new CircleGeometry(1, 10).rotateX(-Math.PI / 2),
     peg: new CylinderGeometry(1, 1, 1, 8),
     stone: new DodecahedronGeometry(1),
     ring: new RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2),

@@ -7,11 +7,13 @@ export const CAMERA_PITCH = 52 // degrees below horizontal
 export const TAILOR_HP = 5
 export const DASH_COOLDOWN = 0.65
 export const THREAD_LIFETIME = 1.5
+export const BEAD_RADIUS = 0.16
 export const SHUTTER_WARNING = 0.8
 
 export const ROOF = { width: 26, depth: 18 } as const
 export const LANDING = { x: 0, z: 7 } as const
 export const PRACTICE_KNOT = { x: 0, z: 5 } as const
+export const KNOT_LOWER_TIME = 0.48
 export const FINAL_KNOT = { x: 0, z: -5 } as const
 export const LOOM = { x: 0, z: -8 } as const
 export const BED = { at: { x: -6, z: 0 }, width: 3, depth: 6 } as const

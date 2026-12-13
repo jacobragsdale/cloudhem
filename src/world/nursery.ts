@@ -6,9 +6,9 @@ export function nursery({ box, disc, ring, part }: Builder) {
   const cups: Point[] = []
   function cup(x: number, y: number, z: number, r: number) {
     const height = 1.18 * r
-    part('peg', 'shadow', x + r * 0.1, y + 0.003, z + r * 0.19, r, 0.006, r * 0.96)
+    part('patch', 'shadow', x + r * 0.1, y + 0.003, z + r * 0.19, r, 0.006, r * 0.96)
     part('bowl', 'clay', x, y, z, r, height, r, 0, 1.18)
-    part('peg', 'soil', x, y + 0.83 * height, z, r * 0.78, 0.01, r * 0.78)
+    part('patch', 'soil', x, y + 0.83 * height, z, r * 0.78, 0.01, r * 0.78)
     part('lip', 'rim', x, y + height + 0.001, z, r, 1, r, 0, 0.81)
     cups.push({ x, y: y + height, z })
   }

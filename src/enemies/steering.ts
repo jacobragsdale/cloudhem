@@ -1,4 +1,4 @@
-import { BED, WHEEL, type Actor, type Arena, type EnemyKind, type V } from '../shared'
+import { BEAD_RADIUS, BED, WHEEL, type Actor, type Arena, type EnemyKind, type V } from '../shared'
 
 export type Foe = Actor & { kind: EnemyKind }
 
@@ -20,24 +20,9 @@ export function unit(v: V, fallback: V): V {
 }
 
 // Some sweeps slide along a wall. Only accept a straight, unobstructed run.
-function traversable(arena: Arena, from: V, to: V, radius: number) {
+export function traversable(arena: Arena, from: V, to: V, radius: number) {
   return arena.clear(from, to)
-    && length(delta(arena.sweep(from, delta(from, to), radius), to)) < 0.001
-}
-
-export function laneEnd(arena: Arena, actor: Actor, facing: V): V {
-  const at = (d: number) => add(actor.pos, scale(facing, d))
-  if (traversable(arena, actor.pos, at(5), actor.radius)) return at(5)
-
-  // Shorten a lane against cover without ever bending the telegraph.
-  let near = 0
-  let far = 5
-  for (let i = 0; i < 10; i++) {
-    const mid = (near + far) / 2
-    if (traversable(arena, actor.pos, at(mid), actor.radius)) near = mid
-    else far = mid
-  }
-  return at(near)
+    && length(delta(arena.cast(from, delta(from, to), radius), to)) < 0.001
 }
 
 // Visibility graph for the two landmarks. Leave room for steering on corners
@@ -85,7 +70,7 @@ export function createNavigator() {
 
   function waypoint(arena: Arena, actor: Actor, target: V): V | null {
     const { pos, radius } = actor
-    if (actor.kind === 'reel' && length(delta(pos, target)) <= motion.reel.spacing && arena.clear(pos, target)) return null
+    if (actor.kind === 'reel' && length(delta(pos, target)) <= motion.reel.spacing && traversable(arena, pos, target, BEAD_RADIUS)) return null
     if (approachClear(arena, pos, target, radius)) return null
     let graph = graphs.get(radius)
     if (!graph) {
@@ -146,7 +131,7 @@ export function steer(
     // Avoid leaning into a wall when a straight approach is open.
     const ahead = add(pos, scale(desired, 0.24))
     if (arena.clear(pos, target)
-      && (!traversable(arena, pos, ahead, radius) || (kind === 'reel' && !arena.clear(ahead, target)))) {
+      && (!traversable(arena, pos, ahead, radius) || (kind === 'reel' && !traversable(arena, ahead, target, BEAD_RADIUS)))) {
       desired = scale(forward, radial)
     }
   }
@@ -156,6 +141,24 @@ export function steer(
   // case favour progress around the corner over holding the usual gap.
   if (waypoint && !traversable(arena, pos, add(pos, scale(desired, 0.15)), radius)) {
     desired = scale(forward, speed)
+  }
+  // Keep a pursuing machine from disappearing behind a stationary attacker.
+  // Try both shoulders so a Tack can pass a Reel on the free side of the wheel.
+  for (const other of pack) {
+    if (other.id === actor.id || (!other.tell && other.pose !== 'recover')) continue
+    const gap = radius + other.radius + 0.3
+    const toOther = delta(pos, other.pos)
+    const ahead = toOther.x * forward.x + toOther.z * forward.z
+    const side = { x: -forward.z, z: forward.x }
+    const across = side.x * toOther.x + side.z * toOther.z
+    if (ahead <= 0 || ahead > gap * 1.8 || Math.abs(across) >= gap) continue
+    const near = across > 0 ? -gap : gap
+    for (const offset of [near, -near]) {
+      const via = add(other.pos, scale(side, offset))
+      if (!traversable(arena, pos, via, radius)) continue
+      desired = scale(unit(delta(pos, via), forward), speed)
+      break
+    }
   }
   const velocity = add(previous, scale(delta(previous, desired), 1 - Math.exp(-response * dt)))
   const step = scale(velocity, dt)

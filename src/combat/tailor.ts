@@ -4,7 +4,7 @@ import {
 } from '../shared'
 import { cancel, damage, pose, type Fighter } from './actors'
 import { Controls } from './controls'
-import { along, countdown, distanceToSegment, dot, length, offset, scale } from './geometry'
+import { along, countdown, distanceToSegment, length, offset, scale } from './geometry'
 import { Needle, openGuard } from './needle'
 
 const SPEED = 6
@@ -19,8 +19,8 @@ function snap(line: Thread, frame: Frame, foes: Fighter[], player: Fighter, even
   for (const foe of foes) {
     if (!foe.hp || distanceToSegment(foe.pos, a, b) > SNAP_REACH) continue
     hits.push(foe.id)
-    cancel(foe, events)
-    openGuard(foe, events)
+    if (foe.kind === 'press') openGuard(foe, events)
+    else cancel(foe, events)
     foe.stun = 0.3
     pose(foe, 'stun')
     damage(foe, 2, events)
@@ -39,26 +39,6 @@ function snap(line: Thread, frame: Frame, foes: Fighter[], player: Fighter, even
   })
 }
 
-function dashEnd(player: Fighter, dir: V, arena: Arena): V {
-  const { pos, radius } = player
-  const end = arena.sweep(pos, scale(dir, DASH_DISTANCE), radius)
-  const travel = offset(pos, end)
-  if (Math.abs(travel.x * dir.z - travel.z * dir.x) < 1e-6 &&
-      dot(travel, dir) >= 0 && arena.clear(pos, end)) return end
-
-  // A sliding sweep around a corner can leave an obstructed chord. In that
-  // case keep only the unobstructed straight part of the original dash.
-  let lo = 0
-  let hi = DASH_DISTANCE
-  for (let i = 0; i < 12; i++) {
-    const mid = (lo + hi) / 2
-    const clipped = arena.sweep(pos, scale(dir, mid), radius)
-    if (length(offset(clipped, along(pos, dir, mid))) < 1e-6 && arena.clear(pos, clipped)) lo = mid
-    else hi = mid
-  }
-  return along(pos, dir, lo)
-}
-
 export class Tailor {
   readonly input = new Controls()
   private needle = new Needle()
@@ -72,7 +52,7 @@ export class Tailor {
 
   private launch(player: Fighter, dir: V, arena: Arena, events: GameEvent[]) {
     const a = player.pos
-    const b = dashEnd(player, dir, arena)
+    const b = arena.cast(a, scale(dir, DASH_DISTANCE), player.radius)
     const distance = length(offset(a, b))
     if (distance < 0.05) return
     this.dash = { a, b, remaining: distance * DASH_DURATION / DASH_DISTANCE }

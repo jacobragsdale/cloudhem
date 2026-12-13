@@ -40,7 +40,7 @@ function separate(p: V, r: number): V {
 
 // Cast the centre against inset walls and expanded obstacles. The bed has
 // straight faces joined by quarter circles, so discs can round its corners.
-function sweep(from: V, delta: V, radius: number): V {
+function sweep(from: V, delta: V, radius: number, slide = true): V {
   let { x, z } = separate(from, radius)
   let dx = delta.x, dz = delta.z
   for (let pass = 0; pass < 4; pass++) {
@@ -84,7 +84,7 @@ function sweep(from: V, delta: V, radius: number): V {
 
     x += time * dx
     z += time * dz
-    if (time === 1) break
+    if (!slide || time === 1) break
     // Spend the rest of the step along the tangent, including at bevels.
     const inward = dx * nx + dz * nz
     dx = (dx - inward * nx) * (1 - time)
@@ -113,4 +113,7 @@ function clear(a: V, b: V): boolean {
   return misses(a.x, dx, left, right) || misses(a.z, dz, top, bottom)
 }
 
-export const arena: Arena = { sweep, clear }
+export const arena: Arena = {
+  sweep, clear,
+  cast: (from, delta, radius) => sweep(from, delta, radius, false),
+}

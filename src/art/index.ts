@@ -67,7 +67,6 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
   let rain: Rain | undefined
   let room: RoomGroup | undefined
   let current: Frame | null = null
-  let before: Frame | null = null
   let time = 0,
     last = 0
   let width = 0,
@@ -98,12 +97,12 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
     loft.reset()
     spins.clear()
     time = 0
-    current = before = null
+    current = null
   }
 
   return {
     material: press.material,
-    render(nextRoom, frame, events, alpha) {
+    render(nextRoom, frame, events, alpha, prior) {
       if (room !== nextRoom) {
         room?.removeFromParent()
         rain?.dispose()
@@ -115,7 +114,7 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
       resize()
       if (events.some((e) => e.type === 'reset') || (current && frame.tick < current.tick)) reset()
       if (frame.tick !== current?.tick) {
-        before = current
+        const before = current
         current = frame
         // Roll by arc length travelled. Keep the angle through stops and windups.
         for (const id of spins.keys()) if (!frame.actors.some((a) => a.id === id)) spins.delete(id)
@@ -125,8 +124,8 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
           if (prev) spins.set(a.id, (spins.get(a.id) ?? 0) + distance(prev.pos, a.pos) / 0.9)
         }
       }
-      // Keep the previous sample for every draw of the same tick. Never
-      // rewind during hit stop when main pins alpha at one.
+      // Interpolate from the last simulation tick even on multi-tick draws.
+      // Main pins alpha at one throughout hit stop.
       const now = performance.now() * 0.001
       const dt = frame.started ? Math.max(0, (frame.tick + alpha) * DT - time) : Math.min(0.06, now - last)
       last = now
@@ -141,9 +140,9 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
 
       blocks.begin()
       loft.draw(blocks, room, frame, time, dt)
-      rain?.draw(blocks, room, rainTime)
+      rain?.draw(blocks, room, rainTime, frame.cup.at)
       tells.draw(frame, events, time)
-      actors(blocks, effects, frame, before, alpha, time, spins)
+      actors(blocks, effects, frame, prior, alpha, time, spins)
       effects.draw(blocks, frame, time)
       blocks.end()
       renderer.render(scene, camera)

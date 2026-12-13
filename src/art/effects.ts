@@ -17,6 +17,8 @@ function silk(b: Blocks, thread: Thread, time: number) {
     b.line(c.rust, x, z, x2, next, 0, width + 0.061)
     b.line(c.paleGold, x, z, x2, next, 0.012, width)
     b.line(c.saffron, x, z, x2, next, 0.026, width * 3, 'aura')
+    // A fine highlight keeps the cut readable through a cluster of machines.
+    b.line(c.paleGold, x, z, x2, next, 0.013, width * 0.56, 'flare')
   }
   for (const z of [0, length]) {
     b.halo(c.saffron, 0, 0.08, z, 1.03)
@@ -158,6 +160,9 @@ export class Effects {
             this.burst({ x: mix(e.a.x, e.b.x, i / 8), z: mix(e.a.z, e.b.z, i / 8) }, time, c.paleGold, 3)
           }
           kick(e.hits.length > 1 ? 0.24 : 0.056, bearing(e.a, e.b))
+          break
+        case 'block':
+          this.burst(e.at, time, c.steam, 9)
           break
         case 'hit':
           this.flashes.set(e.id, time)

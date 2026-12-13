@@ -1,5 +1,5 @@
-import { makeActor, type Arena, type EnemiesModule, type Intent, type Shape, type V } from '../shared'
-import { createNavigator, delta, laneEnd, length, scale, steer, still, unit, type Foe } from './steering'
+import { BEAD_RADIUS, makeActor, type Arena, type EnemiesModule, type Intent, type Shape, type V } from '../shared'
+import { createNavigator, delta, length, scale, steer, still, traversable, unit, type Foe } from './steering'
 
 const stats = {
   tack:  { hp: 2, radius: 0.41, reach: 3.85, windup: 0.5, recovery: 0.6 },
@@ -34,6 +34,7 @@ function inReach(foe: Foe, target: V, arena: Arena) {
   const away = delta(target, foe.pos)
   const d = length(away)
   if (d > stats[foe.kind].reach || !arena.clear(foe.pos, target)) return false
+  if (foe.kind === 'reel' && !traversable(arena, foe.pos, target, BEAD_RADIUS)) return false
   // A cornered Reel can shoot its way out. Otherwise roll back to mid-range.
   if (foe.kind === 'reel' && d < 4.5) {
     const retreat = unit(away, foe.facing)
@@ -41,6 +42,13 @@ function inReach(foe: Foe, target: V, arena: Arena) {
     return length(delta(foe.pos, end)) < 0.8
   }
   return true
+}
+
+// Lock the three paths against cover once, for both the floor ink and the shots.
+function fan(at: V, facing: V, arena: Arena): Shape {
+  const angle = Math.atan2(facing.z, facing.x)
+  const ray = (a: number) => arena.cast(at, { x: 12 * Math.cos(a), z: 12 * Math.sin(a) }, BEAD_RADIUS)
+  return { type: 'fan', at, ends: [ray(angle - Math.PI / 14), ray(angle), ray(angle + Math.PI / 14)] }
 }
 
 function begin(foe: Foe, target: V, arena: Arena, now: number, dt: number): Attack | null {
@@ -51,7 +59,7 @@ function begin(foe: Foe, target: V, arena: Arena, now: number, dt: number): Atta
   let shape: Shape
   switch (kind) {
     case 'tack': {
-      const b = laneEnd(arena, foe, facing)
+      const b = arena.cast(pos, scale(facing, 5), foe.radius)
       const distance = length(delta(pos, b))
       if (distance + foe.radius < length(delta(pos, target))) return null
       shape = { type: 'line', a: pos, b, width: 2 * foe.radius }
@@ -59,7 +67,7 @@ function begin(foe: Foe, target: V, arena: Arena, now: number, dt: number): Atta
       break
     }
     case 'reel':
-      shape = { type: 'fan', at: pos, dir: facing, spread: Math.PI / 7, range: 12 }
+      shape = fan(pos, facing, arena)
       break
     case 'press':
       // The closing ring uses tell progress. Keep the whole impact disc fixed.
@@ -69,13 +77,16 @@ function begin(foe: Foe, target: V, arena: Arena, now: number, dt: number): Atta
   return { shape, facing, launch, recover: launch + active, fired: false, seenTell: false }
 }
 
-function execute(foe: Foe, attack: Attack, target: V, now: number, dt: number): Intent {
+function execute(foe: Foe, attack: Attack, target: V, arena: Arena, now: number, dt: number): Intent {
   const { id, kind } = foe
   const remaining = attack.launch - now
   const duration = stats[kind].windup
   if (attack.shape.type === 'fan' && remaining >= duration / 3 - epsilon) {
-    attack.facing = unit(delta(attack.shape.at, target), attack.facing)
-    attack.shape = { ...attack.shape, dir: attack.facing }
+    const aim = unit(delta(attack.shape.at, target), attack.facing)
+    if (aim.x !== attack.facing.x || aim.z !== attack.facing.z) {
+      attack.facing = aim
+      attack.shape = fan(attack.shape.at, aim, arena)
+    }
   }
   const { facing, shape } = attack
   const base = { id, facing, velocity: still }
@@ -181,7 +192,7 @@ export function createEnemies(): EnemiesModule {
         const { id, facing } = foe
         if (foe.stun > 0) return { id, facing, velocity: still, pose: 'stun' }
         if (foe.kind === 'press' && foe.guardBreak > 0) return { id, facing, velocity: still, pose: 'recover' }
-        if (brain.attack) return execute(foe, brain.attack, tailor.pos, now, dt)
+        if (brain.attack) return execute(foe, brain.attack, tailor.pos, arena, now, dt)
         const via = navigator.waypoint(arena, foe, tailor.pos)
         const velocity = steer(foe, pack, tailor.pos, via, brain.velocity, arena, dt)
         brain.velocity = velocity

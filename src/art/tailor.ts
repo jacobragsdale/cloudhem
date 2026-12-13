@@ -101,7 +101,7 @@ export function tailor(b: Blocks, p: Actor, yaw: number, age: number, time: numb
   const run = p.pose === 'move'
   const step = run ? Math.sin(age * 21) : 0
   const bob = run ? 0.09 * Math.abs(step) : 0.028 * Math.sin(time * 4)
-  const blink = hit > 0 || (p.invulnerable > 0 && Math.sin(p.invulnerable * 56) > 0.35)
+  const blink = hit > 0 || (!down && p.invulnerable > 0 && Math.sin(p.invulnerable * 56) > 0.35)
   const coat = blink ? c.chalk : c.saffron
   b.push(
     0,
@@ -158,13 +158,13 @@ export function tailor(b: Blocks, p: Actor, yaw: number, age: number, time: numb
 
   if (down) return
   // Cheat the back panel towards the camera. Its curved row of pearl
-  // buttons stays readable even when the wearer turns south or leans.
+  // buttons stays readable even when the wearer passes behind the Press.
   b.push(0, 1.32 + bob, 1.183, 0, -pitch, -0.08 * step)
   for (let i = 0; i < TAILOR_HP; i++) {
     const x = (i - 2) * 0.222
     const y = 0.54 * x * x
-    b.put('drum', c.black, x, y, 0, 0.248, 0.048, 0.248, 0, Math.PI / 2, 0, 'solid')
-    b.put('drum', i < p.hp ? c.white : c.slate, x, y, 0.035, 0.17, 0.026, 0.17, 0, Math.PI / 2, 0, 'solid')
+    b.put('drum', c.black, x, y, 0, 0.248, 0.048, 0.248, 0, Math.PI / 2, 0, 'flare')
+    b.put('drum', i < p.hp ? c.white : c.slate, x, y, 0.035, 0.17, 0.026, 0.17, 0, Math.PI / 2, 0, 'flare')
   }
   b.pop()
 }

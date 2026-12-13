@@ -1,5 +1,5 @@
 import {
-  LANDING, PRACTICE_KNOT, TAILOR_HP, makeActor,
+  FINAL_KNOT, KNOT_LOWER_TIME, LANDING, PRACTICE_KNOT, TAILOR_HP, makeActor,
   type Frame, type GameEvent, type WorldModule, type WorldOptions,
 } from '../shared'
 import { arena } from './arena'
@@ -48,9 +48,14 @@ export function createWorld({ material, overlay, spawn }: WorldOptions): WorldMo
       if (frame.phase === 'down') {
         next = { ...next, canRestart: next.phaseTime + 1e-8 >= spillTime }
       } else if (tailor.hp <= 0) {
-        // Combat owns the fall edge. Art spills the buttons on defeat.
+        // Retire committed attacks so no warning outlives the fight.
+        const survivors = actors.map((actor): typeof actor => {
+          if (actor === tailor) return actor
+          if (actor.tell) emitted.push({ type: 'cancel', id: actor.id, kind: actor.kind, at: actor.pos })
+          return { ...actor, tell: null, pose: 'idle', poseTime: 0 }
+        })
         next = {
-          ...next, phase: 'down', phaseTime: 0, canRestart: false, shots: [],
+          ...next, actors: survivors, phase: 'down', phaseTime: 0, canRestart: false, shots: [],
           thread: null, knot: null, shutters: entrances,
         }
         emitted.push({ type: 'phase', phase: 'down' })
@@ -65,6 +70,9 @@ export function createWorld({ material, overlay, spawn }: WorldOptions): WorldMo
           emitted.push({ type: 'heal', id: tailor.id, at: cup.at })
         }
 
+        if (frame.phase === 'release' && !knot && next.phaseTime >= KNOT_LOWER_TIME) {
+          next = { ...next, knot: { id: nextId(), at: FINAL_KNOT, kind: 'final' } }
+        }
         if (knot && events.some(e => e.type === 'knot' && e.id === knot.id)) {
           if (knot.kind === 'practice') {
             next = { ...next, phase: 'fight', phaseTime: 0, knot: null, wave: 1 }

@@ -11,7 +11,7 @@ export type Pose =
 export type Shape =
   | Readonly<{ type: 'line'; a: V; b: V; width: number }> // full width
   | Readonly<{ type: 'disc'; at: V; radius: number }>
-  | Readonly<{ type: 'fan'; at: V; dir: V; spread: number; range: number }> // full angle in radians
+  | Readonly<{ type: 'fan'; at: V; ends: readonly [V, V, V] }> // clipped bead paths
 
 export interface Tell {
   readonly shape: Shape
@@ -94,7 +94,7 @@ export interface Frame {
 // Events are edges. Include positions/kinds needed even after a victim is removed.
 export type GameEvent =
   | Readonly<{ type: 'dash' | 'snap'; a: V; b: V; hits: readonly number[] }>
-  | Readonly<{ type: 'hit' | 'break' | 'fall' | 'spawn' | 'cancel'; id: number; at: V; kind: Kind }>
+  | Readonly<{ type: 'hit' | 'block' | 'break' | 'fall' | 'spawn' | 'cancel'; id: number; at: V; kind: Kind }>
   | Readonly<{ type: 'swing'; id: number; at: V; combo: 1 | 2 | 3 }>
   | Readonly<{ type: 'windup' | 'fire'; id: number; at: V; kind: EnemyKind; shape: Shape }>
   | Readonly<{ type: 'knot' | 'heal' | 'cut'; id: number; at: V }>
@@ -105,6 +105,8 @@ export type GameEvent =
 export interface Arena {
   /** Clip a disc against scenery and perimeter. Return the end position. */
   sweep(from: V, delta: V, radius: number): V
+  /** Stop at first contact without sliding. */
+  cast(from: V, delta: V, radius: number): V
   /** True for a segment unobstructed by scenery. Ignores actors. */
   clear(a: V, b: V): boolean
 }

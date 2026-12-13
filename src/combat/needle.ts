@@ -1,5 +1,5 @@
 import { DT, type Arena, type GameEvent, type V } from '../shared'
-import { damage, pose, type Fighter } from './actors'
+import { cancel, damage, pose, type Fighter } from './actors'
 import { along, countdown, distanceToSegment, dot, length, offset, scale, unit } from './geometry'
 
 const REACH = 2
@@ -12,6 +12,7 @@ const SWEEP_COS = Math.cos(70 * Math.PI / 180)
 
 export function openGuard(foe: Fighter, events: GameEvent[]) {
   if (foe.kind !== 'press') return
+  cancel(foe, events)
   if (!foe.guardBreak) events.push({ type: 'break', id: foe.id, at: foe.pos, kind: foe.kind })
   foe.guardBreak = 1.4
 }
@@ -85,7 +86,11 @@ export class Needle {
         : distance <= REACH + foe.radius && dot(delta, facing) >= distance * SWEEP_COS
       if (!inReach || !arena.clear(this.origin, foe.pos)) continue
       if (foe.kind === 'press' && !foe.guardBreak) {
-        if (dot(foe.facing, unit(delta)) < -0.5) continue
+        if (dot(foe.facing, unit(delta)) < -0.5) {
+          const at = along(foe.pos, unit(delta), -foe.radius)
+          events.push({ type: 'block', id: foe.id, kind: foe.kind, at })
+          continue
+        }
         openGuard(foe, events)
       }
       damage(foe, thrust ? 2 : 1, events)

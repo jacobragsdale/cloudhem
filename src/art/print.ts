@@ -1,4 +1,4 @@
-import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { Color, DoubleSide, FrontSide, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { PALETTE, SURFACES, type Surface } from '../shared'
 
 export const ink = {
@@ -129,11 +129,11 @@ const fragmentShader = /* glsl */ `
       col += vec3(.119,.071,.039)*step(0.,worn)*step(worn,.019)*step(.42,grain);
       col *= (.91 + .16*seed);
       float wet = smoothstep(world.z+9.,world.z+11.,rain*10.);
-      col = mix(col, col*vec3(.39,.93,1.37) + vec3(.009,.039,.07),wet);
+      col = mix(col, col*vec3(.19,1.05,1.57) + vec3(.016,.079,.105),wet);
       if (wet > 0.) {
         // Broken, slowly travelling reflections in the wet clay.
         float pool = sin(u*1.2+time*.75+grain*.72)+cos(world.z*7.-time*.55+seed*4.2);
-        col += vec3(.034,.078,.078)*wet*(.48*step(1.55,pool)+.52*step(1.89,pool));
+        col += vec3(.045,.115,.122)*wet*(.48*step(1.55,pool)+.52*step(1.89,pool));
       }
     }
     // Recede below the eaves into violet mist.
@@ -169,7 +169,7 @@ export class Press {
         name: surface,
         vertexShader,
         fragmentShader,
-        side: DoubleSide,
+        side: surface === 'flower' || surface === 'clay' ? DoubleSide : FrontSide,
         transparent: shadow,
         depthWrite: !shadow,
         forceSinglePass: true,

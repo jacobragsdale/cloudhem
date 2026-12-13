@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedMesh, Object3D } from 'three'
-import type { RoomGroup } from '../shared'
+import type { RoomGroup, V } from '../shared'
 import { Blocks, bearing, clamp, distance, ease, mix, noise, tau } from './blocks'
 import { ink as c, type Press } from './print'
 
@@ -123,7 +123,7 @@ export class Rain {
     this.flowers.frustumCulled = false
   }
 
-  draw(b: Blocks, room: RoomGroup, t: number) {
+  draw(b: Blocks, room: RoomGroup, t: number, wetCup: V) {
     const mesh = this.flowers
     mesh.visible = t > 0 && room.cups.length > 0
     if (t <= 0) return
@@ -136,10 +136,17 @@ export class Rain {
       const seed = noise(i)
       const age = t - (0.56 + (cup.z + 9) * 0.106 + 0.42 * seed)
       if (age <= 0) continue
-      const size = 0.86 + 0.39 * seed
+      const firstCup = cup.x === wetCup.x && cup.z === wetCup.z
+      const size = firstCup ? 2.35 : 0.86 + 0.39 * seed
       const s = size * ease((age - 0.12) / 0.51)
       const h = size * ease(age / 0.45)
       if (h < 0.001) continue
+      if (firstCup) {
+        b.halo(c.verdigris, cup.x, cup.y + h * 0.35, cup.z, s * 1.35)
+        const ripple = age % 1.8
+        const d = 1.1 + ripple
+        b.put('ring', c.steam, cup.x, 0.045, cup.z, d, 1, d, 0, 0, 0, 'aura')
+      }
       pose.position.set(cup.x, cup.y, cup.z)
       pose.scale.set(0.055 + s, h, 0.055 + s)
       pose.rotation.set(0.17 * Math.cos(i + t * 1.7), i * 4, 0.17 * Math.sin(cup.z + t * 2.4))

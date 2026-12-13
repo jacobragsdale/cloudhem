@@ -16,7 +16,7 @@ export interface ArtModule {
   /** Shared, owned by Art. World disposes its geometry only. */
   material(surface: Surface): Material
   /** Called once per display frame. Fit the canvas, interpolate by ID and consume events once. */
-  render(roomGroup: RoomGroup, frame: Frame, events: readonly GameEvent[], alpha: number): void
+  render(roomGroup: RoomGroup, frame: Frame, events: readonly GameEvent[], alpha: number, prior: Frame): void
   dispose(): void
 }
 

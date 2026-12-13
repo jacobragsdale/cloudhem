@@ -1,42 +1,107 @@
-.loft-title, .loft-landing, .loft-return {
+#game:has(+ #overlay .loft-title:not([hidden]), + #overlay .loft-return button) {
+  cursor: pointer;
+}
+
+.loft-title, .loft-landing, .loft-return, .loft-lesson {
   position: absolute;
-  width: 100%;
   left: 0;
+  width: 100%;
   color: #ffeac3;
-  font: 500 clamp(12px, 1.85vmin, 22px)/1.6 Georgia, serif;
-  letter-spacing: .045em;
+  font: 500 clamp(12px, 1.9vmin, 22px)/1.6 Georgia, serif;
+  letter-spacing: .035em;
 }
 
 .loft-title {
-  top: 46%;
-  transform: translateY(-50%);
+  inset: 0;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at 50% 43%, #251e386b, #251e3817 58%, #180f2961);
+  padding-top: calc(50vh - min(21.7vh, 14.5vw));
 }
 
 .loft-title h1 {
-  font: italic 700 min(7.1vmin, 4.45vw)/1 Georgia, serif;
-  margin: 0 0 .2em;
+  font: italic 700 min(10.7vh, 7.15vw)/1 Georgia, serif;
+  margin: 0;
   letter-spacing: -.055em;
   padding-right: .1em;
-  text-shadow: 0 .048em #251e38, 0 .068em .13em #251e38a0;
-  -webkit-text-stroke: .06em #251e38;
+  text-shadow: 0 .055em #251e38, 0 .08em .12em #180f29a0;
+  -webkit-text-stroke: .055em #251e38;
   paint-order: stroke fill;
 }
 
-.loft-prompt, .loft-landing span {
-  display: inline-block;
-  background: #251e38ec;
+.loft-title p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  margin: .45em 0 1.1em;
+  font: italic 600 min(2.15vh, 1.435vw)/1.25 Georgia, serif;
+  color: #fff4d8;
+  text-shadow: 0 1px 3px #180f29, 0 0 6px #180f29;
+}
+
+.loft-title p::before, .loft-title p::after {
+  content: '';
+  width: .75em;
+  border-top: .1em dashed #fff585;
+}
+
+.loft-prompt, .loft-landing span, .loft-lesson {
+  background: #251e38f5;
   padding: .25em .9em;
   clip-path: polygon(.45em 0, calc(100% - .45em) 0, 100% 50%, calc(100% - .45em) 100%, .45em 100%, 0 50%);
 }
 
-.loft-prompt kbd, .loft-landing kbd {
-  font: 700 .88em/1 system-ui, sans-serif;
+.loft-prompt {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  font-weight: bold;
+  letter-spacing: .04em;
+  padding: .36em 1.3em;
+  border: none;
+  border-block: 1px dashed #ffb521;
+}
+
+.loft-prompt:hover, .loft-prompt:focus-visible {
+  background: #484467;
+  color: white;
+  border-color: #fff585;
+}
+
+#overlay kbd {
+  font: 700 .86em/1 system-ui, sans-serif;
   text-transform: uppercase;
   color: #fff585;
 }
 
+.loft-prompt kbd:first-child {
+  margin-left: .65em;
+}
+
 .loft-landing, .loft-return {
-  bottom: max(2.8vh, 50vh - min(47vh, 27vw));
+  bottom: max(2vh, 50vh - 34vw);
+}
+
+.loft-lesson {
+  top: calc(50vh - min(16vh, 10.7vw));
+  width: max-content;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.loft-lesson.loft-final {
+  top: auto;
+  bottom: max(2vh, 50vh - 34vw);
+}
+
+.loft-lesson b {
+  margin-inline: .25em;
+  color: #ffb521;
+}
+
+.loft-landing span {
+  display: inline-block;
 }
 
 .loft-landing, .loft-landing span {
@@ -45,4 +110,30 @@
 
 .loft-landing.loft-used, .loft-landing .loft-used {
   opacity: 0;
+}
+
+@media (max-aspect-ratio: 2/3) {
+  .loft-title {
+    padding-top: 0;
+  }
+
+  .loft-title h1 {
+    margin-top: max(1vh, calc(25vh - 27vw));
+    font-size: 11vw;
+  }
+
+  .loft-title p {
+    font-size: 3.2vw;
+    margin-bottom: .6em;
+  }
+
+  .loft-lesson {
+    top: auto;
+    bottom: calc(50vh + 35vw);
+  }
+
+  .loft-landing, .loft-return {
+    top: calc(50vh + 37vw);
+    bottom: auto;
+  }
 }

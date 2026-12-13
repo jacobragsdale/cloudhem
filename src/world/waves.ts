@@ -1,5 +1,5 @@
 import {
-  FINAL_KNOT, SHUTTER_WARNING, type Actor, type EnemyKind, type Frame, type GameEvent,
+  SHUTTER_WARNING, type Actor, type EnemyKind, type Frame, type GameEvent,
   type Shutter, type WorldOptions,
 } from '../shared'
 import { entrances } from './layout'
@@ -64,7 +64,7 @@ export function createWaves(spawn: WorldOptions['spawn'], nextId: () => number) 
       events.push({ type: 'phase', phase: 'release' })
       return {
         ...frame, phase: 'release', phaseTime: 0, shots: [], shutters: entrances,
-        knot: { id: nextId(), at: FINAL_KNOT, kind: 'final' },
+        knot: null,
       }
     }
     const wave = frame.wave === 1 ? 2 : 3

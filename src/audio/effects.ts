@@ -1,4 +1,4 @@
-import { DT, ROOF, TAILOR_HP, type EnemyKind, type Frame, type GameEvent, type V } from '../shared'
+import { ROOF, TAILOR_HP, type EnemyKind, type Frame, type GameEvent } from '../shared'
 import type { Synth } from './synth'
 
 function panAt(x: number) {
@@ -83,44 +83,13 @@ function spill(s: Synth, at: number) {
   }
 }
 
-// A frontal block emits neither hit nor break. Colour the swing at contact using
-// the visible guard and swing arc. Audio has no arena queries for occlusion.
-interface Swing {
-  origin: V
-  facing: V
-  thrust: boolean
-  contactTick: number
-}
-
-function deflect(s: Synth, at: number, frame: Frame, swing: Swing) {
-  const press = frame.actors.find(actor => actor.kind === 'press')
-  if (!press || press.guardBreak || frame.phase !== 'fight') return
-  const dx = press.pos.x - swing.origin.x
-  const dz = press.pos.z - swing.origin.z
-  const distance = Math.hypot(dx, dz)
-  const forward = dx * swing.facing.x + dz * swing.facing.z
-  if (dx * press.facing.x + dz * press.facing.z >= -0.5 * distance) return
-  if (swing.thrust) {
-    const along = Math.max(0, Math.min(2.85, forward))
-    const gap = Math.hypot(dx - swing.facing.x * along, dz - swing.facing.z * along)
-    if (gap > press.radius + 0.22) return
-  } else if (distance > 2 + press.radius || forward < distance * Math.cos(70 * Math.PI / 180)) return
-
-  const pan = panAt(press.pos.x)
-  s.play({ at, pan, wave: 'triangle', hz: 1123, to: 1393, length: 0.34, gain: 0.127 })
-  s.play({ at, pan, hz: 2661, length: 0.61, gain: 0.081 })
-}
-
 export class Effects {
-  private swing: Swing | undefined
-
   constructor(private readonly synth: Synth) {}
 
   sync(frame: Frame, events: readonly GameEvent[], at: number) {
     const s = this.synth
     for (const event of events) {
       if ('a' in event) {
-        if (event.type === 'snap') this.swing = undefined
         thread(s, at, event)
         continue
       }
@@ -129,12 +98,6 @@ export class Effects {
       switch (event.type) {
         case 'swing': {
           const n = event.combo
-          const player = frame.actors.find(actor => actor.id === event.id)
-          if (player) {
-            const elapsed = Math.round(player.poseTime / DT)
-            this.swing = { origin: event.at, facing: player.facing, thrust: n === 3,
-              contactTick: frame.tick + (n === 3 ? 4 : 2) - elapsed }
-          }
           s.play({ at, pan, wave: 'noise', hz: 2200 + n * 1250, to: 940, attack: 0.015,
             length: 0.14 + n * 0.026, gain: 0.13 + n * 0.048 })
           s.play({ at, pan, hz: 470 + n * 184, to: 190 + n * 95, length: 0.155, gain: n * 0.025 })
@@ -191,6 +154,10 @@ export class Effects {
           s.play({ at, pan, wave: 'noise', hz: 2800, length: 0.11, gain: 0.19 })
           break
         }
+        case 'block':
+          s.play({ at, pan, wave: 'triangle', hz: 1123, to: 1393, length: 0.34, gain: 0.127 })
+          s.play({ at, pan, hz: 2661, length: 0.61, gain: 0.081 })
+          break
         case 'break':
           s.stop('warning', event.id)
           s.duck(at)
@@ -209,10 +176,6 @@ export class Effects {
           }
           break
       }
-    }
-    if (this.swing && frame.tick >= this.swing.contactTick) {
-      deflect(s, at, frame, this.swing)
-      this.swing = undefined
     }
   }
 }

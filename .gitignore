@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.tsbuildinfo
 .scaffold-done.json
+.qa-done.json

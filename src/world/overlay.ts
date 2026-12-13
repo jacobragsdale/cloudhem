@@ -1,12 +1,18 @@
-import type { Frame } from '../shared'
+import { LANDING, type Frame } from '../shared'
 import './overlay.css'
+
+function button(label: string) {
+  return `<button type="button" class="loft-prompt">${label} <kbd>Enter</kbd> / <kbd>Space</kbd></button>`
+}
 
 export function createOverlay(root: HTMLElement) {
   root.innerHTML = `
     <div class="loft-title">
       <h1>Cloudhem</h1>
-      <div class="loft-prompt">Press <kbd>Enter</kbd> to begin</div>
+      <p>The rain has been sewn shut.</p>
+      ${button('Begin')}
     </div>
+    <div class="loft-lesson" hidden><kbd>K</kbd> Dash through the knot <b>→</b> <kbd>L</kbd> Snap</div>
     <div class="loft-landing" hidden>
       <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Move</span>
       <span><kbd>J</kbd> Sew</span>
@@ -17,12 +23,13 @@ export function createOverlay(root: HTMLElement) {
     <div class="loft-return" role="status"></div>
   `
   const title = root.querySelector<HTMLElement>('.loft-title')!
+  const lesson = root.querySelector<HTMLElement>('.loft-lesson')!
   const landing = root.querySelector<HTMLElement>('.loft-landing')!
   const prompt = root.querySelector<HTMLElement>('.loft-return')!
   const hints = landing.querySelectorAll('span')
   const keys = [
     ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
-    ['KeyJ'], ['KeyK'], ['KeyL'], ['KeyM'],
+    ['KeyJ', 'KeyZ'], ['KeyK', 'KeyX', 'Space'], ['KeyL', 'KeyC'], ['KeyM'],
   ]
 
   // Only observe first presses to fade the hints. Main owns forwarding and mute.
@@ -40,6 +47,8 @@ export function createOverlay(root: HTMLElement) {
     dispose()
     title.hidden = true
     prompt.replaceChildren()
+    lesson.classList.remove('loft-final')
+    lesson.hidden = frame.phase !== 'quiet'
     landing.hidden = frame.phase !== 'quiet'
     landing.classList.remove('loft-used')
     for (const hint of hints) hint.classList.remove('loft-used')
@@ -47,12 +56,20 @@ export function createOverlay(root: HTMLElement) {
   }
 
   function update(frame: Frame) {
+    const player = frame.actors[0]!
+    const onLanding = Math.hypot(player.pos.x - LANDING.x, player.pos.z - LANDING.z) < 3
+    const teach = !!frame.knot && (frame.phase === 'release' || onLanding || !!frame.thread)
+    if (lesson.hidden === teach) {
+      lesson.classList.toggle('loft-final', frame.phase === 'release')
+      lesson.hidden = !teach
+    }
     if (frame.phase !== 'quiet' && !landing.hidden && !landing.classList.contains('loft-used')) {
       dispose()
       landing.classList.add('loft-used')
     }
     if (frame.canRestart && !prompt.hasChildNodes()) {
-      prompt.innerHTML = `<span class="loft-prompt"><kbd>Enter</kbd> to ${frame.phase === 'down' ? 'retry' : 'replay'}</span>`
+      landing.hidden = true
+      prompt.innerHTML = button(frame.phase === 'down' ? 'Retry' : 'Replay')
     }
   }
 
