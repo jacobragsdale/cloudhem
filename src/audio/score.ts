@@ -3,37 +3,50 @@ import { EIGHTH, PULSE, Synth } from './synth'
 
 const BAR = PULSE * 2
 const LOOKAHEAD = 0.15
-const melody = [293.66, 0, 0, 440, 0, 659.26, 349.23] // D4 · A4 E5 · F4 · rest
-const fifths = [[146.83, 220], [174.61, 261.63], [130.81, 196], [196, 293.66]]
+const D4 = 293.66
+const A4 = 440
+const F4 = 349.23
+const B5 = 987.77
+const motif = [[D4], [A4, 659.26], [F4], []]
+const pads = [[D4 / 2, A4 / 2], [D4 / 2, F4 / 2], [130.81, 196], [98, D4 / 2]]
+
+// Drift the two oscillators apart across the stereo field. Open the filter
+// more slowly than the attack so the overtones emerge through the sustain.
+function pad(s: Synth, at: number, hz: number, pan: number, bloom = false) {
+  const attack = bloom ? 1.9 : 0.86
+  const length = bloom ? 9.5 : 3 * BAR
+  const gain = bloom ? 0.044 : 0.031
+  const note = { bus: 'music', at, length, swell: true } as const
+  s.play({ ...note, pan, attack, gain, wave: 'sawtooth', hz: hz * 0.997,
+    cutoff: [hz * 1.15, hz * (bloom ? 6 : 3.1), attack * 1.65] })
+  s.play({ ...note, pan: -pan, attack: attack * 1.26, gain: gain * 0.8,
+    wave: 'triangle', hz, to: hz * 1.004 })
+}
 
 function wheel(s: Synth, at: number, step: number) {
   const bus = 'music'
-  // Slowly change the colour beneath the same four notes over eight bars.
   if (step % 12 === 0) {
-    const pair = fifths[(step / 12) % fifths.length]!
-    for (const [i, hz] of pair.entries()) {
-      s.play({ bus, at, hz, to: hz * (i ? 1.003 : 0.996), pan: i ? 0.46 : -0.46,
-        wave: 'triangle', attack: BAR, length: BAR * 2.5, gain: 0.023, swell: true })
-    }
+    const pair = pads[(step / 12) % pads.length]!
+    for (const [i, hz] of pair.entries()) pad(s, at, hz, i ? 0.54 : -0.42)
   }
   if (step % 3 === 0) {
     const pan = WHEEL.at.x / ROOF.width * 2
-    s.play({ bus, at, pan, hz: step % 6 ? 730 : 860, to: 470, length: 0.07, gain: 0.052 })
-    s.play({ bus, at, pan, wave: 'noise', hz: 3600, q: 2, length: 0.049, gain: 0.09 })
-  }
+    s.play({ bus, at, pan, hz: step % 6 ? 1175 : 1480, to: 620, slide: 0.025, length: 0.09, gain: 0.047 })
+    s.play({ bus, at, pan, wave: 'noise', hz: 4100, q: 2, length: 0.045, gain: 0.105 })
 
-  const hz = melody[step % 12]
-  if (hz) {
-    const pan = step % 24 < 12 ? -0.2 : 0.13
-    const length = hz > 400 ? 0.88 : 1.72
-    s.play({ bus, at, pan, wave: 'triangle', hz: hz * 1.008, to: hz, slide: 0.045,
-      length, attack: 0.009, gain: 0.092, echo: true })
-    s.play({ bus, at, pan: -pan, hz: hz * 0.996, length: length * 1.3, attack: 0.048, gain: 0.048 })
-    s.play({ bus, at, pan, hz: hz * 2.003, length: 0.38, gain: 0.024 })
+    // The fourth pulse belongs to the wheel alone. Both rims of the
+    // second pulse are struck together, on opposite sides of the room.
+    const notes = motif[(step / 3) % 4]!
+    for (const [i, hz] of notes.entries()) {
+      s.glass({ bus, at, hz, pan: i ? 0.34 : -0.19, echo: true,
+        length: notes.length === 1 ? 1.95 : 1.18, gain: notes.length === 1 ? 0.14 : i ? 0.083 : 0.106 })
+    }
   }
-  if (step % 24 === 19) {
-    s.play({ bus, at, wave: 'noise', hz: 480, to: 1350, pan: -0.4, attack: 0.62,
-      length: 1.47, gain: 0.12, swell: true })
+  if (step % 24 === 18) {
+    s.play({ bus: 'air', at, wave: 'noise', hz: 360, to: 980, q: 3,
+      pan: -0.72, panTo: 0.5, attack: 0.71, length: 1.69, gain: 0.21, swell: true })
+    s.play({ bus: 'air', at, wave: 'noise', hz: 854, to: 894, q: 46,
+      pan: -0.4, attack: 0.53, length: 1.42, gain: 0.31, swell: true })
   }
 }
 
@@ -41,58 +54,92 @@ function fight(s: Synth, at: number, step: number, press: Actor | undefined) {
   const bus = 'music'
   const beat = step % 6
   if (beat === 0 || beat === 3) {
-    const hz = beat === 0 ? 73.42 : 55 // D2, A1
-    const gain = step < 6 ? 0.075 : 0.108
-    s.play({ bus, at, hz, attack: 0.041, hold: 0.19, length: 0.64, gain, swell: true })
-    s.play({ bus, at, hz: hz * 2.006, wave: 'triangle', attack: 0.027, length: 0.76, gain: gain * 0.56 })
-    s.play({ bus, at, hz: 146, to: 46, slide: 0.09, length: 0.37, gain: beat ? 0.075 : 0.16 })
-    s.play({ bus, at, wave: 'noise', hz: beat ? 1220 : 520, to: beat ? 510 : 180,
-      q: 5, length: 0.32, gain: 0.37 })
+    const hz = beat === 0 ? D4 / 4 : A4 / 8
+    // The sub swells behind the kick. Close the saw before the next pluck.
+    s.play({ bus, at, hz, attack: 0.054, hold: 0.12, length: 0.53, gain: 0.124, swell: true })
+    s.play({ bus, at, hz: hz * 1.004, wave: 'sawtooth', cutoff: [720, 112, 0.28], q: 4,
+      attack: 0.017, length: 0.51, gain: 0.107, swell: true })
+    s.play({ bus, at, hz: 172, to: 46, slide: 0.064, length: 0.34, gain: beat ? 0.142 : 0.215 })
+    s.play({ bus, at, wave: 'noise', hz: beat ? 2350 : 810, to: beat ? 490 : 145,
+      slide: 0.083, q: 4, length: beat ? 0.32 : 0.19, gain: beat ? 0.42 : 0.34 })
   }
   if (beat === 2 || step % 12 === 11) {
-    s.play({ bus, at, wave: 'noise', hz: 4550, to: 2390, q: 2, length: 0.11, gain: 0.09, pan: -0.32 })
+    s.play({ bus, at, wave: 'noise', hz: 6150, to: 2870, q: 2, length: 0.099, gain: 0.134, pan: -0.32 })
   }
   if (press && (beat === 1 || beat === 4 || step % 12 === 5)) {
     const hz = beat === 1 ? 520 : 392
     const pan = press.pos.x / ROOF.width
     const owner = press.id
-    s.play({ bus, at, pan, owner, hz, to: hz * 0.76, length: 0.099, gain: 0.071 })
-    s.play({ bus, at, pan, owner, wave: 'noise', hz: hz * 4.8, q: 6, length: 0.073, gain: 0.19 })
+    s.play({ bus, at, pan, owner, hz, to: hz * 0.72, slide: 0.026, length: 0.15, gain: 0.093 })
+    s.play({ bus, at, pan, owner, wave: 'noise', hz: hz * 3.8, q: 7, length: 0.087, gain: 0.26 })
   }
 }
 
 function wind(s: Synth, at: number, phase: Phase) {
   const bus = 'air'
-  const gain = phase === 'down' ? 0.052 : 0.098
   for (const pan of [-0.64, 0.64]) {
     const hz = 235 + Math.random() * 320
-    s.play({ bus, at, pan, wave: 'noise', hz, to: 800 - hz, gain, length: 5, attack: 2.5, swell: true })
+    s.play({ bus, at, pan, wave: 'noise', hz, to: 800 - hz, gain: 0.088, length: 5, attack: 2.5, swell: true })
   }
   if (phase === 'release') {
-    s.play({ bus, at, wave: 'noise', hz: 588, to: 582, q: 32, gain: 0.29, length: 5, attack: 2.5, swell: true })
-    s.play({ bus, at, hz: 220.3, gain: 0.009, length: 5, attack: 2.5, swell: true })
+    // One exposed, beating resonance. Overlap breaths indefinitely.
+    for (const side of [-1, 1]) {
+      s.play({ bus, at, pan: side * 0.58, hz: D4 + side * 0.49, gain: 0.018,
+        attack: 1.24, length: 5, swell: true })
+    }
+    s.play({ bus, at, wave: 'noise', hz: 583, to: 592, q: 38,
+      gain: 0.38, length: 5, attack: 2.5, swell: true })
   }
 }
 
-// The snap supplies the absent fourth pulse. Let the sixth outlast the chord.
+// Use the wind's voice budget for the five falling gems. A simultaneous
+// multi-snap and fatal stamp can otherwise crowd out the last two impacts.
+function spill(s: Synth, at: number, x: number) {
+  const bus = 'air'
+  for (const [offset, side, hz] of [
+    [0.041, -0.24, A4 * 4], [0.164, 0.47, F4 * 4], [0.271, -0.61, D4 * 4],
+    [0.352, 0.14, A4 * 2], [0.493, 0.68, D4 * 2],
+  ] as const) {
+    const pan = x * 0.6 / ROOF.width + side
+    s.play({ bus, at: at + offset, pan, hz, length: 0.14, gain: 0.158, attack: 0.001 })
+    s.play({ bus, at: at + offset, pan, hz: hz * 2.71, length: 0.081, gain: 0.067, attack: 0.001 })
+  }
+}
+
+// The snap supplies pulse four. Sustain the high sixth past the opening Dm6.
 function bloom(s: Synth, now: number) {
   const bus = 'music'
-  for (const [i, hz] of [146.83, 220, 349.23, 493.88, 587.33].entries()) {
-    const at = now + i * 0.046
-    const pan = (i - 2) * 0.27
-    s.play({ bus, at, hz, pan, wave: 'triangle', attack: 0.27, length: 8, gain: 0.064, echo: true })
-    s.play({ bus, at, hz: hz * 1.004, pan: -pan, attack: 0.78, length: 10, gain: 0.038 })
+  s.glass({ bus, at: now, pan: 0, hz: B5, gain: 0.132, length: 4.8, echo: true })
+  s.play({ bus, at: now, hz: B5 * 1.0015, gain: 0.031, length: 10.8, attack: 0.6, swell: true })
+  for (const [i, hz] of [D4 / 2, A4 / 2, F4, B5 / 2].entries()) {
+    pad(s, now + i * 0.063, hz, (i - 1.5) * 0.44, true)
   }
-  s.play({ bus, at: now, hz: 987.77, attack: 0.026, length: 10, gain: 0.088, echo: true })
-  s.play({ bus, at: now, hz: 1976.8, attack: 0.012, length: 4.6, gain: 0.027 })
 }
 
 function rain(s: Synth, at: number) {
-  // Separate low gutter wash, mid-distance spray and fine patter on the tiles.
-  for (const [i, hz] of [380, 1550, 5300].entries()) {
-    const pan = (i - 1) * 0.58
-    s.play({ bus: 'air', at, pan, wave: 'noise', hz, to: hz * (0.75 + Math.random() * 0.5),
-      q: 0.8, attack: 4, length: 8, gain: 0.18 / (i + 1), swell: true })
+  // Gutter, distant mist and fine spray. Reverse the stereo drift each breath.
+  for (const [i, hz] of [245, 1370, 6100].entries()) {
+    const pan = (i - 1) * 0.48
+    s.play({ bus: 'air', at, pan, panTo: -pan, wave: 'noise', hz, to: hz * (0.75 + Math.random() * 0.5),
+      q: 0.72, attack: 4, length: 8, gain: 0.19 / (1 + i * 1.8), swell: true })
+  }
+}
+
+function drop(s: Synth, at: number, elapsed: number) {
+  const bus = 'air'
+  const pan = Math.random() * 1.86 - 0.93
+  const hz = 690 + Math.random() ** 2 * 2520
+  s.play({ bus, at, pan, hz, to: hz * 1.47, slide: 0.032, attack: 0.001,
+    length: 0.17, gain: 0.013 + Math.random() * 0.026 })
+  s.play({ bus, at, pan, wave: 'noise', hz: hz * 2.1, length: 0.058, gain: 0.073 })
+
+  // The first drops catch harmonics as the flowers open from the loom out.
+  const ring = Math.round(elapsed / EIGHTH)
+  if (ring >= 6 && ring <= 18 && ring % 2 === 0) {
+    const hz = [D4 * 2, A4 * 2, B5, D4 * 4, F4 * 4, A4 * 4, B5 * 2][ring / 2 - 3]!
+    const spread = ring / 20
+    s.play({ bus: 'music', at, pan: ring % 4 ? spread : -spread, hz,
+      attack: 0.036, length: 2.2, gain: 0.051, echo: true })
   }
 }
 
@@ -107,7 +154,8 @@ export class Score {
 
   constructor(private readonly synth: Synth) {}
 
-  private enter(phase: Phase, now: number) {
+  private enter(frame: Frame, now: number) {
+    const { phase } = frame
     const s = this.synth
     if (!this.phase) {
       this.origin = now + 0.025
@@ -120,12 +168,11 @@ export class Score {
     } else if (phase === 'release' || phase === 'down') {
       s.stop('music')
       s.stop('warning')
+      s.stop('air')
+      if (phase === 'down') spill(s, now, frame.actors.find(a => a.kind === 'tailor')?.pos.x ?? 0)
       this.gust = now
-      if (phase === 'down') {
-        s.play({ bus: 'air', at: now, hz: 220, to: 146.83, slide: 0.86, wave: 'triangle',
-          gain: 0.066, attack: 0.1, length: 3.7 })
-      }
     } else if (phase === 'rain') {
+      s.stop('air')
       bloom(s, now)
       this.gust = now
       this.drop = now + EIGHTH
@@ -136,7 +183,8 @@ export class Score {
 
   sync(frame: Frame, now: number) {
     const { phase } = frame
-    if (phase !== this.phase) this.enter(phase, now)
+    if (phase !== this.phase) this.enter(frame, now)
+    if (phase === 'down') return
     const until = now + LOOKAHEAD
     const s = this.synth
     if (this.gust < until) {
@@ -148,12 +196,11 @@ export class Score {
     if (phase === 'rain') {
       this.drop = Math.max(this.drop, now)
       while (this.drop < until) {
-        const hz = 680 + Math.random() * 2600
-        s.play({ bus: 'air', at: this.drop, hz, to: hz * 1.34, slide: 0.034,
-          gain: 0.012 + Math.random() * 0.028, length: 0.13, pan: Math.random() * 1.8 - 0.9 })
-        // From even eighths to a scatter of individual drops.
-        const density = Math.min(1, (this.drop - this.origin) / (4 * BAR))
-        this.drop += EIGHTH * (1 - density) + density * (0.045 + Math.random() * 0.12)
+        const elapsed = this.drop - this.origin
+        drop(s, this.drop, elapsed)
+        // Keep time until the last flower harmonic, then dissolve into patter.
+        const density = Math.min(1, Math.max(0, (elapsed - 3 * BAR) / (2 * BAR)))
+        this.drop += EIGHTH * (1 - density) + density * (0.053 + Math.random() * 0.12)
       }
       return
     }

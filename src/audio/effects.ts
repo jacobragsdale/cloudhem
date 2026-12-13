@@ -1,51 +1,79 @@
-import { ROOF, TAILOR_HP, type EnemyKind, type Frame, type GameEvent } from '../shared'
+import { ROOF, type EnemyKind, type Frame, type GameEvent } from '../shared'
 import type { Synth } from './synth'
 
 function panAt(x: number) {
   return Math.min(0.86, Math.max(-0.86, x * 1.7 / ROOF.width))
 }
 
+function blade(s: Synth, at: number, pan: number, combo: 1 | 2 | 3) {
+  if (combo === 3) {
+    // The point whistles, then locks into the stone on the fifth tick.
+    s.play({ at, pan, wave: 'noise', hz: 760, to: 6400, slide: 0.082, attack: 0.071, length: 0.18, gain: 0.23 })
+    s.play({ at, pan, hz: 550, to: 1760, slide: 0.078, attack: 0.07, length: 0.21, gain: 0.067 })
+    s.play({ at: at + 0.083, pan, hz: 267, to: 82, slide: 0.061, length: 0.26, gain: 0.152 })
+    return
+  }
+  const sweep = combo === 1 ? 0.13 : -0.13
+  const arc = { at, pan: pan - sweep, panTo: pan + sweep, slide: 0.094, attack: 0.039 }
+  s.play({ ...arc, wave: 'noise', hz: combo === 1 ? 5100 : 1700, to: combo === 1 ? 710 : 5800,
+    q: 0.78, length: 0.19, gain: 0.235 })
+  s.play({ ...arc, hz: combo === 1 ? 825 : 330, to: combo === 1 ? 248 : 990,
+    wave: 'triangle', length: 0.17, gain: 0.074 })
+}
+
 function thread(s: Synth, at: number, event: Extract<GameEvent, { type: 'dash' | 'snap' }>) {
-  const left = panAt(event.a.x)
-  const right = panAt(event.b.x)
-  const pan = (left + right) / 2
+  const from = panAt(event.a.x)
+  const to = panAt(event.b.x)
   if (event.type === 'dash') {
-    s.play({ at, pan, wave: 'noise', hz: 710, to: 6300, attack: 0.057, length: 0.21, gain: 0.29 })
-    // The teeth get closer together as the spool accelerates.
-    for (let i = 0; i < 6; i++) {
-      s.play({ at: at + i * (0.035 - i * 0.0017), pan: left + (right - left) * i / 5,
-        hz: 750 + i * 163, wave: 'triangle', length: 0.046, gain: 0.047 })
+    const silk = { at, pan: from, panTo: to, slide: 0.15, wave: 'noise' } as const
+    s.play({ ...silk, hz: 720, to: 7400, attack: 0.087, length: 0.22, gain: 0.25 })
+    s.play({ ...silk, hz: 3910, to: 1175, q: 13, attack: 0.048, length: 0.21, gain: 0.29 })
+    // The filament brushes three modes of a single resonator in flight.
+    for (const [i, hz] of [587.33, 880, 1174.66].entries()) {
+      s.play({ at: at + i * 0.057, pan: from + (to - from) * i / 2, hz: hz * 0.95, to: hz,
+        slide: 0.031, attack: 0.023, length: 0.31, gain: 0.062 })
     }
     return
   }
 
   const bus = 'accent'
+  const pan = (from + to) / 2
   s.duck(at)
-  s.play({ bus, at, pan, wave: 'noise', hz: 6800, to: 1850, length: 0.09, gain: 0.32, attack: 0.001 })
-  s.play({ bus, at, pan, wave: 'triangle', hz: 490, to: 440, slide: 0.026, length: 0.74, gain: 0.18 })
+  s.play({ bus, at, pan: from, panTo: to, wave: 'noise', hz: 7800, to: 1610,
+    slide: 0.041, length: 0.093, gain: 0.32, attack: 0.001 })
+  s.play({ bus, at, pan, wave: 'sawtooth', cutoff: [5600, 620, 0.079],
+    hz: 495, to: 440, slide: 0.019, length: 0.32, gain: 0.116 })
+  s.play({ bus, at, pan, hz: 440, length: 0.63, gain: 0.129, echo: true })
   for (let i = 0; i < event.hits.length; i++) {
-    s.play({ bus, at: at + 0.027 + i * 0.051, pan, hz: 440 * (i + 2),
-      length: 0.85, gain: 0.121 / Math.sqrt(i + 1), echo: true })
+    const position = (i + 1) / (event.hits.length + 1)
+    s.play({ bus, at: at + 0.025 + i * 0.044, pan: from + (to - from) * position,
+      hz: 440 * (i + 2), length: 0.46, gain: 0.15 / Math.sqrt(i + 1), echo: true })
   }
 }
 
 function windup(s: Synth, at: number, pan: number, kind: EnemyKind, owner: number, length: number) {
   const cue = { bus: 'warning', owner, at, pan, length } as const
-  s.duck(at)
+  s.duck(at, length * 0.72)
   switch (kind) {
     case 'tack':
-      for (const offset of [0, 0.089]) {
-        s.play({ ...cue, at: at + offset, wave: 'noise', hz: 4800, to: 1300, q: 3, length: 0.095, gain: 0.33 })
-        s.play({ ...cue, at: at + offset, wave: 'triangle', hz: offset ? 990 : 680, length: 0.145, gain: 0.09 })
+      for (const offset of [0, 0.093]) {
+        s.play({ ...cue, at: at + offset, wave: 'noise', hz: 6100, to: 1210, slide: 0.036,
+          q: 2, attack: 0.001, length: 0.098, gain: 0.37 })
+        s.play({ ...cue, at: at + offset, wave: 'triangle', hz: offset ? 1510 : 960,
+          to: offset ? 1140 : 650, slide: 0.014, length: 0.17, gain: 0.128 })
       }
       break
     case 'reel':
-      s.play({ ...cue, hz: 487, to: 1280, attack: length * 0.83, gain: 0.078, swell: true })
-      s.play({ ...cue, wave: 'noise', hz: 975, to: 2560, q: 10, attack: length * 0.64, gain: 0.21, swell: true })
+      // A breath and two converging pipes lock into a single bright fifth.
+      s.play({ ...cue, hz: 440, to: 1320, attack: length * 0.84, gain: 0.068, swell: true })
+      s.play({ ...cue, hz: 720, to: 1980, attack: length * 0.78, gain: 0.029, swell: true })
+      s.play({ ...cue, wave: 'noise', hz: 880, to: 2640, q: 12, attack: length * 0.64, gain: 0.23, swell: true })
       break
     case 'press':
-      s.play({ ...cue, wave: 'noise', hz: 170, to: 910, q: 1.8, attack: length * 0.8, gain: 0.48, swell: true })
-      s.play({ ...cue, wave: 'triangle', hz: 56, to: 126, attack: length * 0.72, gain: 0.18, swell: true })
+      s.play({ ...cue, wave: 'noise', hz: 124, to: 1130, q: 1.7, attack: length * 0.87, gain: 0.53, swell: true })
+      s.play({ ...cue, wave: 'sawtooth', hz: 49, to: 104, cutoff: [125, 650, length],
+        attack: length * 0.78, gain: 0.162, swell: true })
+      s.play({ ...cue, wave: 'noise', hz: 360, to: 163, q: 8, attack: length * 0.61, gain: 0.48, swell: true })
       break
   }
 }
@@ -55,7 +83,7 @@ function launch(s: Synth, at: number, pan: number, kind: EnemyKind) {
   s.duck(at)
   switch (kind) {
     case 'tack':
-      s.play({ bus, at, pan, wave: 'noise', hz: 5900, to: 440, length: 0.42, gain: 0.26 })
+      s.play({ bus, at, pan, wave: 'noise', hz: 5900, to: 440, slide: 0.134, length: 0.42, gain: 0.26 })
       s.play({ bus, at, pan, wave: 'triangle', hz: 470, to: 135, length: 0.24, gain: 0.132 })
       break
     case 'reel':
@@ -65,21 +93,21 @@ function launch(s: Synth, at: number, pan: number, kind: EnemyKind) {
       }
       break
     case 'press':
-      s.play({ bus, at, pan, hz: 166, to: 39, slide: 0.13, length: 0.93, gain: 0.33 })
-      s.play({ bus, at, pan, wave: 'noise', hz: 1900, to: 160, length: 0.56, gain: 0.52 })
-      s.play({ bus, at, pan, wave: 'triangle', hz: 307, to: 272, length: 0.68, gain: 0.108 })
+      s.play({ bus, at, pan, hz: 192, to: 38, slide: 0.089, length: 0.62, gain: 0.35 })
+      s.play({ bus, at, pan, wave: 'noise', hz: 2600, to: 142, slide: 0.146, length: 0.63, gain: 0.49 })
+      s.play({ bus, at, pan, wave: 'triangle', hz: 309, to: 217, slide: 0.051, length: 0.57, gain: 0.119 })
+      s.play({ at: at + 0.068, pan: -pan, wave: 'noise', hz: 385, to: 86, length: 0.55, gain: 0.42 })
       break
   }
 }
 
-function spill(s: Synth, at: number) {
-  for (let i = 0; i < TAILOR_HP; i++) {
-    const hz = 1250 + Math.random() * 850
-    const pan = Math.random() - 0.5
-    const time = at + 0.038 + i * 0.071
-    s.play({ bus: 'accent', at: time, pan, hz, wave: 'triangle', length: 0.23, gain: 0.082 })
-    s.play({ at: time, pan, hz: hz * 1.63, length: 0.125, gain: 0.046 })
-    s.play({ at: time + 0.094, pan, hz, length: 0.107, gain: 0.041 })
+function shatter(s: Synth, at: number, pan: number) {
+  s.duck(at)
+  s.play({ at, pan, wave: 'noise', hz: 6800, to: 510, slide: 0.12, length: 0.42, gain: 0.34 })
+  s.play({ at, pan, hz: 530, to: 126, wave: 'triangle', slide: 0.073, length: 0.44, gain: 0.17 })
+  for (const [i, hz] of [1860, 3230, 920, 2470].entries()) {
+    s.play({ at: at + i * 0.031, pan, panTo: i % 2 ? 0.88 : -0.88, hz, to: hz * 0.78,
+      slide: 0.145, length: 0.42, gain: 0.068 })
   }
 }
 
@@ -96,26 +124,24 @@ export class Effects {
       if (!('at' in event)) continue
       const pan = panAt(event.at.x)
       switch (event.type) {
-        case 'swing': {
-          const n = event.combo
-          s.play({ at, pan, wave: 'noise', hz: 2200 + n * 1250, to: 940, attack: 0.015,
-            length: 0.14 + n * 0.026, gain: 0.13 + n * 0.048 })
-          s.play({ at, pan, hz: 470 + n * 184, to: 190 + n * 95, length: 0.155, gain: n * 0.025 })
-          if (n === 3) s.play({ at, pan, hz: 248, to: 80, length: 0.24, gain: 0.14 })
+        case 'swing':
+          blade(s, at, pan, event.combo)
+          break
+        case 'cut': {
+          const hz = 2430 + Math.random() * 750
+          s.play({ at, pan, wave: 'noise', hz: 7400, to: 3700, length: 0.084, gain: 0.18 })
+          s.play({ at: at + 0.008, pan, hz, to: hz * 1.72, slide: 0.041, length: 0.106, gain: 0.061 })
           break
         }
-        case 'cut':
-          s.play({ at, pan, wave: 'noise', hz: 7400, to: 3700, length: 0.084, gain: 0.22 })
-          s.play({ at: at + 0.024, pan, hz: 2670, to: 1900, length: 0.067, gain: 0.064 })
-          break
         case 'knot':
-          s.play({ at, pan, hz: 370, to: 1060, slide: 0.049, length: 0.22, gain: 0.145 })
+          s.play({ at, pan, hz: 370, to: 1060, slide: 0.049, length: 0.22, gain: 0.105 })
           s.play({ at: at + 0.048, pan, wave: 'noise', hz: 3300, q: 8, length: 0.127, gain: 0.21 })
           break
         case 'heal':
-          s.play({ at, pan, hz: 420, to: 1200, slide: 0.092, length: 0.35, gain: 0.13 })
-          for (const [i, hz] of [880, 1174.66, 1761].entries()) {
-            s.play({ at: at + 0.057 * (i + 1), pan, hz, length: 1.52, gain: 0.076, echo: true })
+          s.play({ at, pan, hz: 330, to: 880, slide: 0.082, length: 0.37, gain: 0.115 })
+          for (const [i, hz] of [587.33, 880, 1174.66].entries()) {
+            s.glass({ at: at + 0.074 * (i + 1), pan: pan * (1 - i / 3),
+              hz, length: 1.6, gain: 0.098, echo: true })
           }
           break
         case 'shutter':
@@ -136,6 +162,7 @@ export class Effects {
         case 'cancel':
           s.stop('warning', event.id)
           s.play({ at, pan, wave: 'noise', hz: 1690, to: 213, length: 0.144, gain: 0.24 })
+          s.play({ at, pan, hz: 1330, to: 326, slide: 0.053, length: 0.24, gain: 0.079 })
           break
         case 'fire':
           s.stop('warning', event.id)
@@ -160,17 +187,12 @@ export class Effects {
           break
         case 'break':
           s.stop('warning', event.id)
-          s.duck(at)
-          s.play({ at, pan, wave: 'noise', hz: 5400, to: 610, length: 0.48, gain: 0.37 })
-          for (const [i, hz] of [1860, 3230, 920, 2470].entries()) {
-            s.play({ at: at + i * 0.033, pan, hz, to: hz * 0.88, length: 0.41, gain: 0.073 })
-          }
+          shatter(s, at, pan)
           break
         case 'fall':
           s.stop('warning', event.id)
           if (event.kind === 'press') s.stop('music', event.id)
-          if (event.kind === 'tailor') spill(s, at)
-          else {
+          if (event.kind !== 'tailor') {
             s.play({ at, pan, hz: 198, to: 41, wave: 'triangle', length: 0.56, gain: 0.15 })
             s.play({ at, pan, wave: 'noise', hz: 2800, to: 200, length: 0.37, gain: 0.23 })
           }
