@@ -1,46 +1,49 @@
 import { Color, DoubleSide, FrontSide, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from 'three'
-import { PALETTE, SURFACES, type Surface } from '../shared'
+import { LOOM, PALETTE, SURFACES, type Surface } from '../shared'
 
 export const ink = {
   ...PALETTE,
-  black: '#180f29',
-  rust: '#a44739',
-  ochre: '#d47926',
-  peach: '#ffab72',
+  black: PALETTE.obsidian,
+  peach: '#ffa670',
   white: '#fffef1',
   steam: '#c8fff0',
-  blue: '#837da4',
+  dusk: '#6540c3',
+  iris: '#dbbcff',
+  night: '#10112d',
+  marine: '#12338c',
+  jade: '#098f85',
 }
 
-// Relative pigment load, engraving strength and self-illumination. The same
-// plates print both the room and the moving parts, including tinted instances.
+// Linear reflectance, surface variation and unlit fraction.
 const plates: Record<Surface, [number, number, number]> = {
-  tile: [1, 0.65, 0],
-  clay: [0.76, 0.8, 0],
-  rim: [0.88, 0.25, 0],
-  grout: [1.35, 0.3, 0],
-  wood: [0.57, 1, 0],
-  soil: [1, 0.8, 0],
-  leaf: [0.58, 0.35, 0],
-  root: [0.72, 0.65, 0],
-  brass: [0.87, 0.35, 0.05],
-  copper: [1.34, 0.6, 0],
-  iron: [1.15, 0.75, 0],
-  ink: [0.83, 0.25, 0],
-  gutter: [0.78, 0.5, 0],
-  water: [1, 0.1, 0.8],
-  cloud: [1, 0.32, 0.2],
-  storm: [1, 0.9, 0],
-  porcelain: [1, 0.22, 0.2],
-  flower: [1.22, 0.1, 0.45],
-  coat: [1, 0.4, 0.18],
+  tile: [1, 1, 0],
+  clay: [0.75, 0.8, 0],
+  rim: [0.76, 0.45, 0],
+  grout: [0.65, 0, 0],
+  wood: [0.85, 0.65, 0],
+  soil: [0.64, 1, 0],
+  leaf: [1, 0.6, 0.15],
+  root: [0.63, 0.45, 0],
+  brass: [0.88, 0.6, 0.18],
+  copper: [0.68, 0.6, 0.04],
+  iron: [0.84, 0.8, 0],
+  ink: [0.77, 0, 0],
+  gutter: [0.52, 0.35, 0],
+  water: [1, 0, 1],
+  cloud: [0.72, 0.17, 0.2],
+  storm: [0.85, 0.26, 0],
+  porcelain: [0.62, 0, 0.86],
+  flower: [1, 0, 1],
+  coat: [1.14, 0.25, 0.19],
   thread: [1, 0, 1],
-  danger: [1, 0.1, 0.92],
+  danger: [1, 0, 1],
   shadow: [1, 0, 1],
 }
 
 const vertexShader = /* glsl */ `
   uniform vec3 pigment;
+  uniform vec3 seal;
+  uniform float rain;
   varying vec3 face, local, world, paint;
   varying float seed;
   varying vec2 blockSize;
@@ -50,6 +53,14 @@ const vertexShader = /* glsl */ `
     paint = pigment;
     #ifdef USE_INSTANCING
       basis = modelMatrix * instanceMatrix;
+      #ifdef LOOM_ARCS
+        // The three concentric lips share a pivot at the suspended seal.
+        // Their local X axes point outwards. Part them without touching
+        // the room's instance buffers or moving the distant arches.
+        if (distance(basis[3].xyz, seal) < .25 && length(basis[0].xyz)>1.) {
+          basis[3].x += sign(basis[0].x)*smoothstep(0.,.74,rain)*1.12;
+        }
+      #endif
     #endif
     #ifdef USE_INSTANCING_COLOR
       paint *= instanceColor;
@@ -64,7 +75,7 @@ const vertexShader = /* glsl */ `
     seed = fract(dot(size, vec3(.423, .267, .713)));
     blockSize = size.xz;
     #ifdef USE_INSTANCING
-      if (size.y < .05) seed = fract(float(gl_InstanceID)*.618034);
+      seed = fract(float(gl_InstanceID)*.618034);
     #endif
     world = (basis * vec4(position, 1.)).xyz;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
@@ -75,14 +86,20 @@ const vertexShader = /* glsl */ `
 // screens. Coordinates are camera-plane metres, so clouds never stretch.
 const horizon = /* glsl */ `
   vec3 skyInk(vec2 p, float wet) {
-    vec3 tint = mix(vec3(.073,.05,.141),vec3(.58,.34,.328),smoothstep(-19.,19.,p.y));
-    return tint * mix(vec3(1.),vec3(.53,1.05,1.49),min(1.,wet*.5));
+    float bank = smoothstep(-11.,10.,p.y);
+    float wisp = sin(p.y*2. + .8*sin(p.x*.5 + time*.062) + time*.12);
+    vec3 tint = mix(vec3(.026,.014,.077), vec3(.136,.063,.32),bank);
+    // Backlight the ruin silhouettes, fading to midnight at the corners.
+    float veil = smoothstep(11.,21.,length(p*vec2(1.,.93)));
+    float shaft = sin(p.x*.89-p.y*.36+.24*sin(time*.11));
+    tint *= (.82+.18*wisp+.13*shaft)*(1.-.68*veil);
+    return tint * mix(vec3(1.),vec3(.46,1.63,1.15),min(1.,wet*.5));
   }
 `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 plate;
-  uniform float roof, rain, opacity, time;
+  uniform float roof, rain, opacity, time, powered;
   varying vec3 face, local, world, paint;
   varying float seed;
   varying vec2 blockSize;
@@ -96,58 +113,62 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     vec3 n = normalize(face);
-    float key = dot(n, vec3(-.73,.63,-.26));
-    float light = step(.46, key);
+    float key = dot(n, vec3(-.78,.49,-.39));
     vec3 base = paint * plate.x;
-    vec3 cut = base * vec3(.24,.26,.5) + vec3(.014,.009,.031);
-    vec3 mid = base * vec3(.68,.6,.78) + vec3(.009,.006,.023);
-    vec3 lit = base * vec3(1.16,1.04,.91) + vec3(.016,.008,.009);
-    vec3 col = mix(mix(cut, mid, step(-.22,key)), lit, light);
+    vec3 cut = base * vec3(.115,.095,.24);
+    vec3 mid = base * vec3(.49,.52,.77);
+    vec3 lit = base * vec3(.95,1.09,1.28);
+    vec3 col = mix(mix(cut, mid, step(-.14,key)), lit, step(.43,key));
+    // Glancing blue-violet light from the cloud banks.
+    float grazing = 1.-abs(dot(n,vec3(0.,.788,.616)));
+    col += vec3(.042,.026,.126)*smoothstep(.61,.96,grazing)*step(.02,key);
     col = mix(col, base, plate.z);
+    if (powered > .5) col *= .84+.16*sin(time*2.75+seed*6.28);
 
-    // Short interrupted gouges, anchored to the block even as it turns.
-    vec2 uv = vec2(local.x + .38*local.z, local.z - local.y + .36*local.x);
-    uv = uv * vec2(2.7, 8.) + seed*41.;
-    float grain = hash(floor(uv));
-    float mark = step(.69,grain)*step(fract(uv.y),.22)*step(fract(uv.x),.78);
-    col *= 1. + plate.y*((grain-.5)*.065 - mark*(.32-.16*light));
+    vec2 uv = vec2(local.x + .36*local.z, local.z - local.y - .14*local.x);
+    float grain = hash(floor(uv*vec2(4.,13.) + seed*47.));
+    col *= 1. + plate.y*(.13*(grain-.5)-.16*step(.95,grain));
 
     if (roof > .5) {
-      // Broad cuts of late sunlight. Keep the middle quiet for the tells.
-      float u = world.x - .56*world.z;
-      float edge = max(abs(world.x)*.079, abs(world.z)*.116);
-      float shade = .29*step(7.6,u) + .26*step(8.3,u) + .1*step(11.3,u)
-        + .17*step(u,-10.) + .22*smoothstep(.68,1.06,edge);
-      col *= vec3(1.04,1.05,1.) * (1.075-.16*smoothstep(-9.,9.,world.z));
-      col = mix(col, cut + vec3(.014,.017,.038), shade);
-      // Narrow, windblown slivers of shadow at the hanging rain seam.
-      float fringe = world.z + 7.25 + .19*abs(world.x - .8) + .12*sin(world.x*4.+time*.5);
-      col *= 1. - .23*step(fringe,0.)*(1.-min(1.,rain*2.));
-      // A worn highlight catches the north and west edges of each paver.
-      vec2 bevel = local.xz + blockSize*.5;
-      float worn = min(bevel.x,bevel.y);
-      col += vec3(.119,.071,.039)*step(0.,worn)*step(worn,.019)*step(.42,grain);
-      col *= (.91 + .16*seed);
-      float wet = smoothstep(world.z+9.,world.z+11.,rain*10.);
-      col = mix(col, col*vec3(.19,1.05,1.57) + vec3(.016,.079,.105),wet);
+      // Broken moonbeams rake across the terrace. Leave negative space
+      // around the central lane and the violet spill under the canopy.
+      float u = world.x - .64*world.z;
+      float edge = max(abs(world.x)*.078, abs(world.z)*.116);
+      float shaft = smoothstep(-6.,-3.,u)*(1.-smoothstep(-1.,5.,u))
+        + .47*smoothstep(4.,5.,u)*(1.-smoothstep(6.,11.,u));
+      col *= (.56+.27*seed + .45*shaft) * (1.-.53*smoothstep(.65,1.,edge));
+      col += vec3(.001,.008,.027)*shaft;
+      float under = (1.-smoothstep(-8.,-4.,world.z))*(1.-smoothstep(2.,6.,abs(world.x)));
+      col += vec3(.039,.006,.109)*under;
+      // Only the two moon-facing lips catch highlights. Chip their edges
+      // independently so individual slabs read without a bright grid.
+      vec2 lip = local.xz + blockSize*.5;
+      float bevel = min(lip.x,lip.y);
+      float chip = hash(floor(local.xz*18.)+seed);
+      col += vec3(.048,.08,.148)*step(0.,bevel)*step(bevel,.012+.024*chip)
+        *step(.37,grain)*(.34+shaft);
+      float wet = smoothstep(world.z+9.,world.z+11.,rain*8.6);
       if (wet > 0.) {
-        // Broken, slowly travelling reflections in the wet clay.
-        float pool = sin(u*1.2+time*.75+grain*.72)+cos(world.z*7.-time*.55+seed*4.2);
-        col += vec3(.045,.115,.122)*wet*(.48*step(1.55,pool)+.52*step(1.89,pool));
+        vec2 p = world.xz;
+        float ripple = sin(p.y*10.-time*2.6 + sin(p.x*3.+time)*.7 + grain*1.5);
+        float reflection = sin(u*.77 + sin(p.y*2.+time*.44)*.4) + ripple*.64;
+        float pool = smoothstep(.23,.84,reflection+seed*.45);
+        col *= mix(vec3(1.),vec3(.45,.92,1.08),wet);
+        col += wet*(vec3(.001,.039,.076)*pool + vec3(.003,.19,.26)*
+          step(1.32,reflection)*step(.46,grain)*(.24+.76*shaft));
       }
     }
-    // Recede below the eaves into violet mist.
-    float mist = smoothstep(2.8,12.,-world.y);
-    vec3 air = mix(vec3(.41,.246,.318),vec3(.055,.042,.133),smoothstep(-22.,3.,world.z));
-    air *= mix(vec3(1.),vec3(.53,1.05,1.49),min(1.,rain*.5));
-    col = mix(col,air,mist*.49);
-    // Sun picks out the crowns of distant cloud banks.
-    col += vec3(.19,.105,.055)*smoothstep(11.,13.,-world.y)*smoothstep(-15.,-12.6,world.y)
-      * (1.-.65*min(1.,rain));
-    if (world.y < -8.) {
+    if (world.y < -1.) {
       vec2 p = (viewMatrix * vec4(world,1.)).xy;
+      float depth = -world.y;
+      float fog = smoothstep(2.,15.,depth+.55*sin(p.x*.52+time*.21));
+      vec3 air = skyInk(p,rain);
+      col = mix(col,air,fog*.82);
+      // Silvery ridges separate the low cloud layers from sunken ruins.
+      col += vec3(.091,.047,.21)*smoothstep(9.,13.,depth)*(1.-smoothstep(13.,15.,depth));
+      col *= 1.-.45*smoothstep(13.,22.,length(p))*fog;
       float veil = max(smoothstep(10.,19.,abs(p.y)),smoothstep(17.,31.,abs(p.x)));
-      col = mix(col,skyInk(p,rain),veil*smoothstep(8.,11.,-world.y));
+      col = mix(col,air,veil*fog);
     }
     gl_FragColor = vec4(col, opacity);
     #include <colorspace_fragment>
@@ -167,19 +188,22 @@ export class Press {
       const parts = surface === 'parts'
       mat = new ShaderMaterial({
         name: surface,
+        defines: surface === 'wood' || surface === 'rim' || surface === 'brass' ? { LOOM_ARCS: 1 } : {},
         vertexShader,
         fragmentShader,
-        side: surface === 'flower' || surface === 'clay' ? DoubleSide : FrontSide,
+        side: surface === 'flower' || surface === 'clay' || surface === 'leaf' ? DoubleSide : FrontSide,
         transparent: shadow,
         depthWrite: !shadow,
         forceSinglePass: true,
         uniforms: {
+          seal: { value: new Vector3(LOOM.x, 2.9, LOOM.z - 0.08) },
           pigment: { value: new Color(parts ? '#ffffff' : PALETTE[SURFACES[surface]]) },
           plate: { value: new Vector3(...plates[parts ? 'coat' : surface]) },
+          powered: { value: surface === 'porcelain' ? 1 : 0 },
           roof: { value: surface === 'tile' ? 1 : 0 },
           rain: this.rain,
           time: this.time,
-          opacity: { value: shadow ? 0.48 : 1 },
+          opacity: { value: shadow ? 0.65 : 1 },
         },
       })
       this.materials.set(surface, mat)
@@ -209,7 +233,7 @@ export class Press {
           float k = float(i);
           float x = p.x*.42 + 4.1*k + time*.055;
           float h = p.y-k*3.6-.56*cos(x)-.34*sin(x*2.2);
-          c += distanceFade*vec3(.035,.022,.018)*step(3.,mod(h,9.));
+          c += distanceFade*vec3(.009,.004,.028)*step(3.,mod(h,9.));
         }
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>

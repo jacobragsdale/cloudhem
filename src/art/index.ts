@@ -6,7 +6,7 @@ import { Loft } from './loft'
 import { machine } from './machines'
 import { ink, Press } from './print'
 import { Rain } from './rain'
-import { tailor } from './tailor'
+import { Scarf, tailor } from './tailor'
 import { Tells } from './tells'
 
 function actors(
@@ -16,6 +16,9 @@ function actors(
   before: Frame | null,
   alpha: number,
   time: number,
+  scarf: Scarf,
+  dt: number,
+  heal: number,
   spins: Map<number, number>,
 ) {
   for (const a of frame.actors) {
@@ -25,16 +28,19 @@ function actors(
     const age = a.pose === prev.pose && a.poseTime >= prev.poseTime ? mix(prev.poseTime, a.poseTime, alpha) : a.poseTime
     const delta = heading(a.facing) - heading(prev.facing)
     const yaw =
-      a.pose === prev.pose ? heading(prev.facing) + Math.atan2(Math.sin(delta), Math.cos(delta)) * alpha : heading(a.facing)
+      a.pose === prev.pose
+        ? heading(prev.facing) + Math.atan2(Math.sin(delta), Math.cos(delta)) * alpha
+        : heading(a.facing)
     const hit = effects.flash(a.id, time)
     blocks.push(x, 0, z)
     const size = a.radius * 2 + 0.55
     blocks.put('disc', ink.black, 0.28, 0.056, 0.11, size * 1.31, 1, size * 0.86, -0.34, 0, 0, 'shadow')
     blocks.put('disc', ink.black, 0, 0.058, 0, size * 0.85, 1, size * 0.67, 0, 0, 0, 'shadow')
-    if (a.kind === 'tailor') tailor(blocks, a, yaw, frame.phase === 'down' ? frame.phaseTime : age, time, hit)
+    if (a.kind === 'tailor')
+      tailor(blocks, a, yaw, frame.phase === 'down' ? frame.phaseTime : age, time, hit, scarf, dt, heal)
     else {
       const spin = a.kind === 'reel' ? (spins.get(a.id) ?? 0) - ((1 - alpha) * distance(prev.pos, a.pos)) / 0.9 : 0
-      machine(blocks, a, yaw, age, hit, spin)
+      machine(blocks, a, yaw, age, hit, spin, time)
     }
     blocks.pop()
   }
@@ -44,9 +50,10 @@ function actors(
     const d = shot.radius * 2
     blocks.push(mix(prev.pos.x, shot.pos.x, alpha), 0.4, mix(prev.pos.z, shot.pos.z, alpha), heading(shot.velocity))
     blocks.put('disc', ink.black, 0, -0.35, 0, d, 1, d, 0, 0, 0, 'shadow')
+    blocks.halo(ink.magenta, 0, 0.18, 0, 1.25)
     blocks.put('gem', ink.vermilion, 0, 0, -0.32, d * 0.87, d * 0.87, 0.97, 0, 0, 0, 'ghost')
     blocks.put('stone', ink.black, 0, 0, 0, d + 0.17, d + 0.17, d + 0.17)
-    blocks.put('stone', ink.vermilion, 0, 0.11, 0, d + 0.045, d + 0.045, d + 0.045, 0, 0, 0, 'solid')
+    blocks.put('stone', ink.magenta, 0, 0.11, 0, d + 0.045, d + 0.045, d + 0.045, 0, 0, 0, 'solid')
     blocks.put('stone', ink.white, 0, 0.24, 0, d * 0.43, d * 0.43, d * 0.43, 0, 0, 0, 'solid')
     blocks.pop()
   }
@@ -62,6 +69,8 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
   const tells = new Tells()
   const effects = new Effects()
   const loft = new Loft()
+  const scarf = new Scarf()
+  let healed = -1
   const spins = new Map<number, number>()
   scene.add(press.sky, blocks.root, tells.root)
   let rain: Rain | undefined
@@ -96,6 +105,8 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
     tells.reset()
     loft.reset()
     spins.clear()
+    scarf.reset()
+    healed = -1
     time = 0
     current = null
   }
@@ -107,7 +118,7 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
         room?.removeFromParent()
         rain?.dispose()
         room = nextRoom
-        rain = new Rain(room, press)
+        rain = new Rain(room)
         scene.add(room, rain.flowers)
         reset()
       }
@@ -135,6 +146,7 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
       press.time.value = time
       const player = frame.actors.find((a) => a.kind === 'tailor')
       effects.consume(events, time, player ? heading(player.facing) : 0)
+      if (events.some((e) => e.type === 'heal')) healed = time
       const kick = effects.recoil(time)
       camera.position.set(kick.x, 40 * Math.sin(pitch) + 0.7, 40 * Math.cos(pitch) + kick.z)
 
@@ -142,7 +154,7 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
       loft.draw(blocks, room, frame, time, dt)
       rain?.draw(blocks, room, rainTime, frame.cup.at)
       tells.draw(frame, events, time)
-      actors(blocks, effects, frame, prior, alpha, time, spins)
+      actors(blocks, effects, frame, prior, alpha, time, scarf, dt, Math.max(0, 1 - (time - healed) * 2.6), spins)
       effects.draw(blocks, frame, time)
       blocks.end()
       renderer.render(scene, camera)
