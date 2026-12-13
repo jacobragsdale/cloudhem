@@ -1,8 +1,19 @@
+:root {
+  color-scheme: dark;
+  /* Overlay colours mirror PALETTE in src/shared/constants.ts. */
+  --obsidian: #080B1B;
+  --aubergine: #19152F;
+  --chalk: #E6F6FF;
+  --pale-gold: #FFF180;
+  --cyan: #44EAFF;
+  --violet: #A075FF;
+}
+
 body {
   margin: 0;
   overflow: hidden;
-  background: #251e38;
-  color: #ffeac3;
+  background: var(--obsidian);
+  color: var(--chalk);
 }
 
 #game, #overlay {

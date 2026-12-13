@@ -28,24 +28,38 @@ export function makeActor(id: number, kind: Kind, pos: V, facing: V, radius: num
 }
 
 export const PALETTE = {
-  aubergine: '#251E38',
-  slate: '#484467',
-  firedRose: '#B66C60',
-  chalk: '#FFEAC3',
-  saffron: '#FFB521',
-  paleGold: '#FFF585',
-  vermilion: '#FF493E',
-  verdigris: '#54CDB5',
+  // Midnight stone, cloud banks and weathered materials.
+  obsidian: '#080B1B',
+  aubergine: '#19152F',
+  basalt: '#262F4B',
+  slate: '#505C80',
+  moonstone: '#8C9EC3',
+  storm: '#302354',
+  mist: '#665994',
+  moss: '#246859',
+  firedRose: '#A46158',
+  bronze: '#C48949',
+
+  // Cloth, light and gameplay cues.
+  cobalt: '#3854BA',
+  chalk: '#E6F6FF',
+  saffron: '#FFAD32',
+  paleGold: '#FFF180',
+  cyan: '#44EAFF',
+  verdigris: '#27F5B0',
+  violet: '#A075FF',
+  vermilion: '#FF3468',
+  magenta: '#FF46B9',
 } as const
 
-// Semantic material IDs. Art may shade each surface independently.
+// World requests these IDs. Art owns shading and emission for each one.
 export const SURFACES = {
-  tile: 'firedRose', clay: 'firedRose', rim: 'chalk', grout: 'aubergine',
-  wood: 'firedRose', soil: 'aubergine', leaf: 'verdigris', root: 'firedRose',
-  brass: 'saffron', copper: 'firedRose', iron: 'slate', ink: 'aubergine',
-  gutter: 'slate', water: 'verdigris', cloud: 'chalk', storm: 'slate',
-  porcelain: 'chalk', flower: 'chalk', coat: 'saffron', thread: 'paleGold',
-  danger: 'vermilion', shadow: 'aubergine',
+  tile: 'basalt', clay: 'slate', rim: 'moonstone', grout: 'obsidian',
+  wood: 'basalt', soil: 'aubergine', leaf: 'moss', root: 'aubergine',
+  brass: 'bronze', copper: 'firedRose', iron: 'slate', ink: 'obsidian',
+  gutter: 'aubergine', water: 'cyan', cloud: 'mist', storm: 'storm',
+  porcelain: 'violet', flower: 'verdigris', coat: 'cobalt', thread: 'paleGold',
+  danger: 'vermilion', shadow: 'obsidian',
 } as const satisfies Record<string, keyof typeof PALETTE>
 
 export type Surface = keyof typeof SURFACES
