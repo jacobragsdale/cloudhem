@@ -1,29 +1,47 @@
 import { BED, LOOM, PRACTICE_KNOT, WHEEL } from '../shared'
-import type { Builder, Point } from './builder'
+import { fern, moss, noise, type Builder, type Point } from './builder'
 import { bed, halfDepth, halfWidth, wetCup, wetRadius } from './layout'
 
-export function nursery({ box, disc, ring, part }: Builder) {
+export function nursery(base: Builder) {
+  const { box, disc, ring, part } = base
   const cups: Point[] = []
   function cup(x: number, y: number, z: number, r: number) {
     const height = 1.18 * r
     part('patch', 'shadow', x + r * 0.1, y + 0.003, z + r * 0.19, r, 0.006, r * 0.96)
-    part('bowl', 'clay', x, y, z, r, height, r, 0, 1.18)
-    part('patch', 'soil', x, y + 0.83 * height, z, r * 0.78, 0.01, r * 0.78)
-    part('lip', 'rim', x, y + height + 0.001, z, r, 1, r, 0, 0.81)
+    const seed = x * 15 + z
+    const spin = seed * 1.72
+    part('bowl', 'clay', x, y, z, r, height, r, spin, 0.74 + noise(seed) * 0.65)
+    part('patch', 'ink', x, y + 0.69 * height, z, r * 0.73, 1, r * 0.73)
+    part('lip', 'rim', x, y + height + 0.002, z, r, 1, r, spin + Math.PI / 2, 0.45 + 0.42 * noise(seed))
+    // A single worn drop on the near facet below the lip.
+    part('gem', 'brass', x, y + height * 0.76, z + r * 0.954, r * 0.12, r * 0.24, r * 0.1, 0, 0.68)
     cups.push({ x, y: y + height, z })
   }
 
-  // Seed trays: copper straps across the sleepers, with alternating
-  // nursery rows left open for young plants.
+  // The recessed earth stays at the original offering height, below the coping.
   const { x, z } = BED.at
-  box('wood', x, 0.39, z, BED.width, 0.78, BED.depth, 0, 0.67)
+  box('wood', x, 0.39, z, BED.width, 0.78, BED.depth)
   box('soil', x, 0.8, z, BED.width - 0.23, 0.06, BED.depth - 0.23)
   for (const side of [-1, 1]) {
-    box('clay', x + side * (BED.width / 2 - 0.1), 0.83, z, 0.2, 0.23, BED.depth, 0, 1.48)
-    box('clay', x, 0.83, z + side * (BED.depth / 2 - 0.1), BED.width - 0.4, 0.23, 0.2, 0, 1.48)
     for (let i = -2; i <= 2; i++) {
-      box('iron', x + side * 1.38, 0.5, i * 1.32, 0.24, 0.94, 0.12)
-      box('brass', x + side * 1.38, 0.995, i * 1.32, 0.09, 0.04, 0.09)
+      const px = x + side * (BED.width / 2 - 0.13)
+      const pz = z + i * 1.2
+      box('clay', px, 0.56, pz, 0.26, 1.09, 1.17, 0, 0.8)
+      box('rim', px, 1.11, pz, 0.26, 0.08, 1.16, 0, 0.7)
+      box('brass', px, 1.16, pz - 0.51, 0.26, 0.04, 0.061)
+      moss(base, px, 1.14, pz + 0.18, 0.28, px + pz)
+      if (i % 2) fern(base, px, 1.14, pz, 0.47, px + pz)
+    }
+    const end = z + side * (BED.depth / 2 - 0.13)
+    box('clay', x, 0.55, end, BED.width - 0.54, 1.1, 0.26)
+    box('rim', x, 1.1, end, BED.width - 0.54, 0.08, 0.26, 0, 0.76)
+    box('wood', x, 0.68, end, 0.52, 1.26, 0.26)
+    part('gem', 'brass', x, 1.32, end, 0.19, 0.07, 0.14)
+    part('gem', 'porcelain', x, 1.38, end, 0.086, 0.05, 0.09)
+    for (const dir of [-1, 1]) {
+      box('wood', x + dir * 1.26, 0.61, end - side * 0.11, 0.48, 1.22, 0.48)
+      moss(base, x + dir * 1.26, 1.22, end, 0.32, side * dir)
+      fern(base, x + dir * 1.26, 1.21, end, 0.56, side * dir)
     }
   }
   for (let row = 0; row < 11; row++) {
@@ -32,15 +50,13 @@ export function nursery({ box, disc, ring, part }: Builder) {
       const px = x + col * 0.49
       if (row % 4 !== 1) cup(px, 0.83, pz, 0.198)
       else {
-        for (const side of [-1, 1]) {
-          part('stone', 'leaf', px + side * 0.09, 0.94, pz + side * 0.034,
-            0.107, 0.13 + Math.cos(px * 5) * 0.035, 0.17, side * 0.74, 0.6)
-        }
+        moss(base, px, 0.85, pz, 0.22, px + pz)
+        fern(base, px, 0.88, pz, 0.33 + noise(px + pz) * 0.21, px * 7 + pz)
       }
     }
   }
 
-  // Mirror banks of nesting pots, stepping back from each threshold.
+  // Banks of dry offerings, stepping back from each threshold.
   for (const side of [-1, 1]) {
     for (const end of [-1, 1]) {
       for (let i = 0; i < 15; i++) {
@@ -58,7 +74,11 @@ export function nursery({ box, disc, ring, part }: Builder) {
   }
 
   disc('iron', wetCup.x, 0.016, wetCup.z, 0.53, 0.032)
-  ring('rim', wetCup.x, 0.034, wetCup.z, 0.485)
+  ring('brass', wetCup.x, 0.034, wetCup.z, 0.485)
+  for (const side of [-1, 1]) {
+    part('arc', 'brass', wetCup.x, 0.038, wetCup.z, 0.72, 0.72, 1, side > 0 ? 0 : Math.PI, 1, -Math.PI / 2)
+    fern(base, wetCup.x + side * 0.48, 0.036, wetCup.z - 0.22, 0.32, side)
+  }
   cup(wetCup.x, 0.035, wetCup.z, wetRadius)
   return cups
 }
@@ -82,38 +102,66 @@ export function channels({ box, disc }: Builder) {
       const length = Math.hypot(dx, dz)
       const angle = Math.atan2(dx, dz)
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2
-      box('gutter', mx, 0.004, mz, 0.17, 0.008, length + 0.012, angle)
+      box('ink', mx, 0.004, mz, 0.24, 0.008, length + 0.012, angle)
+      box('gutter', mx, 0.009, mz, 0.135, 0.004, length, angle)
       for (const sign of [-1, 1]) {
-        box('copper', mx + sign * dz * 0.108 / length, 0.006, mz - sign * dx * 0.108 / length,
-          0.044, 0.012, length, angle, 1.44)
+        box('iron', mx + sign * dz * 0.131 / length, 0.006, mz - sign * dx * 0.131 / length,
+          0.032, 0.012, length, angle, 0.5)
       }
-      if (i < points.length - 1) disc('gutter', a.x, 0.006, a.z, 0.13, 0.012)
+      // Leave the centre clear for the rising cyan water at y = 0.026.
+      for (let j = 0.46; j < length - 0.26; j += 1.18) {
+        const px = b.x + dx * j / length, pz = b.z + dz * j / length
+        box('porcelain', px, 0.014, pz, 0.048, 0.004, 0.35, angle, 0.46)
+        box('brass', px, 0.017, pz, 0.23, 0.004, 0.046, angle, 0.56)
+      }
+      if (i < points.length - 1) {
+        disc('gutter', a.x, 0.008, a.z, 0.23, 0.016)
+        box('brass', a.x, 0.018, a.z, 0.19, 0.004, 0.19, Math.PI / 4, 0.65)
+        box('porcelain', a.x, 0.021, a.z, 0.095, 0.003, 0.095, Math.PI / 4)
+      }
     })
     return points
   })
 }
 
-export function spool(base: Builder, wheel: Builder) {
+export function astrolabe(base: Builder, wheel: Builder) {
   const { x, z } = WHEEL.at
   const r = WHEEL.radius
-  base.disc('gutter', x, 0.012, z, r + 0.52, 0.024)
-  base.ring('copper', x, 0.026, z, r + 0.49)
-  base.disc('shadow', x, 0.04, z, r + 0.17, 0.04)
-  wheel.disc('iron', 0, 0.15, 0, r, 0.24)
-  wheel.disc('wood', 0, 0.51, 0, r * 0.78, 0.51)
-  for (let i = 0; i < 4; i++) wheel.disc('rim', 0, 0.33 + i * 0.11, 0, r * 0.8, 0.052)
-  wheel.disc('iron', 0, 0.83, 0, r, 0.19)
-  wheel.disc('ink', 0, 0.93, 0, r * 0.88, 0.028)
-  wheel.ring('copper', 0, 0.953, 0, r * 0.99)
-  wheel.ring('brass', 0, 0.954, 0, r * 0.76)
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6
+  base.disc('gutter', x, 0.009, z, r + 0.5, 0.018)
+  base.ring('iron', x, 0.02, z, r + 0.5, 0.58)
+  base.ring('wood', x, 0.021, z, r + 0.26)
+  base.disc('wood', x, 0.18, z, r, 0.32)
+  base.ring('brass', x, 0.35, z, r, 0.81)
+  base.disc('ink', x, 0.36, z, 1.49, 0.045)
+  wheel.disc('storm', 0, 0.46, 0, 0.98, 0.11, 0.48)
+  wheel.ring('iron', 0, 0.53, 0, 0.98)
+  wheel.ring('brass', 0, 0.76, 0, 1.25)
+  wheel.ring('iron', 0, 0.77, 0, 1.48)
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16
     const sin = Math.sin(a), cos = Math.cos(a)
-    wheel.box('wood', 0.95 * sin, 0.98, 0.95 * cos, 0.18, 0.105, 1.25, a + 0.18)
-    wheel.part('peg', 'brass', 1.56 * sin, 1.047, 1.56 * cos, 0.068, 0.04, 0.068)
+    const major = i % 4 === 0
+    wheel.box('clay', 1.49 * sin, 0.54, 1.49 * cos, 0.22, 0.43, 0.38, a, major ? 1.4 : 0.82)
+    wheel.box(major ? 'brass' : 'wood', 1.35 * sin, 0.59, 1.35 * cos, 0.24, 0.28, 0.31, a)
+    if (major) {
+      wheel.box('brass', 1.12 * sin, 0.56, 1.12 * cos, 0.098, 0.13, 0.52, a)
+      wheel.part('gem', 'porcelain', 1.49 * sin, 0.81, 1.49 * cos, 0.085, 0.072, 0.17, a)
+    } else if (i % 2) {
+      wheel.box('porcelain', 1.31 * sin, 0.774, 1.31 * cos, 0.042, 0.012, 0.107, a + 0.46, 0.92)
+    }
   }
-  wheel.disc('copper', 0, 1.054, 0, 0.59, 0.17)
-  wheel.ring('rim', 0, 1.144, 0, 0.5)
-  wheel.part('peg', 'iron', 0, 1.18, 0, 0.36, 0.18, 0.36)
-  wheel.part('peg', 'brass', 0, 1.29, 0, 0.21, 0.06, 0.21)
+
+  // An eight-point compass seen through the hollow gear. The drop lies on its side.
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4
+    wheel.part('gem', 'rim', Math.sin(a) * 0.58, 0.524, Math.cos(a) * 0.58,
+      0.065, 0.024, i % 2 ? 0.19 : 0.34, a, 0.64)
+    wheel.part('gem', 'porcelain', Math.sin(a + 0.34) * 0.81, 0.53, Math.cos(a + 0.34) * 0.81,
+      0.037, 0.05, 0.047, a)
+  }
+  for (const side of [-1, 1]) {
+    wheel.part('arc', 'brass', 0, 0.64, 0, 0.66, 0.66, 1, side * Math.PI / 2, 1.55, -Math.PI / 2)
+  }
+  wheel.part('gem', 'wood', 0, 0.59, 0, 0.55, 0.22, 0.27)
+  wheel.part('gem', 'water', 0, 0.73, 0, 0.43, 0.15, 0.15, 0, 0.62)
 }

@@ -1,20 +1,21 @@
 import { LANDING, type Frame } from '../shared'
+import { wordmark } from './wordmark'
 import './overlay.css'
 
 function button(label: string) {
-  return `<button type="button" class="loft-prompt">${label} <kbd>Enter</kbd> / <kbd>Space</kbd></button>`
+  return `<button type="button" class="loft-prompt"><strong>${label}</strong> <kbd>Enter</kbd> or <kbd>Space</kbd></button>`
 }
 
 export function createOverlay(root: HTMLElement) {
   root.innerHTML = `
     <div class="loft-title">
-      <h1>Cloudhem</h1>
+      <h1 aria-label="Cloudhem">${wordmark}</h1>
       <p>The rain has been sewn shut.</p>
       ${button('Begin')}
     </div>
     <div class="loft-lesson" hidden><kbd>K</kbd> Dash through the knot <b>→</b> <kbd>L</kbd> Snap</div>
     <div class="loft-landing" hidden>
-      <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Move</span>
+      <span><kbd>WASD</kbd> <kbd>←↑↓→</kbd> Move</span>
       <span><kbd>J</kbd> Sew</span>
       <span><kbd>K</kbd> Dash</span>
       <span><kbd>L</kbd> Snap</span>

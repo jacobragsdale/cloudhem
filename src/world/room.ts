@@ -1,9 +1,9 @@
 import { Group } from 'three'
-import { LOOM, PRACTICE_KNOT, WHEEL, type Frame, type RoomGroup, type WorldOptions } from '../shared'
+import { PRACTICE_KNOT, WHEEL, type Frame, type RoomGroup, type WorldOptions } from '../shared'
 import { loom, undercroft } from './architecture'
 import { builder, primitives } from './builder'
-import { wetCup } from './layout'
-import { channels, nursery, spool } from './nursery'
+import { halfDepth, wetCup } from './layout'
+import { astrolabe, channels, nursery } from './nursery'
 import { roof } from './roof'
 
 export function buildRoom(material: WorldOptions['material']) {
@@ -21,25 +21,32 @@ export function buildRoom(material: WorldOptions['material']) {
     return { group, parts }
   }
 
-  const wheel = component('Spool')
+  const wheel = component('Astrolabe')
   const belly = component('Rain seam')
   const clasp = component('Fastening')
   const treadle = component('Treadle')
   const water = component('Wet cup')
   roof(base)
   undercroft(base)
-  loom(base, belly.parts)
-  clasp.parts.part('peg', 'brass', LOOM.x, 1.68, LOOM.z + 0.13, 0.24, 0.34, 0.24)
-  clasp.parts.part('peg', 'ink', LOOM.x, 1.87, LOOM.z + 0.13, 0.101, 0.04, 0.101)
+  loom(base, belly.parts, clasp.parts)
   const cups = nursery(base)
   const gutters = channels(base)
-  spool(base, wheel.parts)
+  astrolabe(base, wheel.parts)
   wheel.group.position.set(WHEEL.at.x, 0, WHEEL.at.z)
 
   const { x, z } = PRACTICE_KNOT
-  base.disc('iron', x, 0.012, z, 0.78, 0.024)
-  base.ring('brass', x, 0.027, z, 0.735)
-  treadle.parts.disc('copper', x, 0.026, z, 0.62, 0.05)
+  base.disc('iron', x, 0.009, z, 0.78, 0.018)
+  base.ring('brass', x, 0.02, z, 0.735)
+  base.disc('ink', x, 0.02, z, 0.65, 0.004)
+  for (const side of [-1, 1]) {
+    base.box('clay', side * 0.33, -0.21, halfDepth + 0.14, 0.26, 0.51, 0.68)
+    base.box('brass', side * 0.33, 0.059, halfDepth + 0.18, 0.27, 0.043, 0.14)
+  }
+  base.box('gutter', 0, 0.014, halfDepth + 0.18, 0.4, 0.02, 0.51)
+  for (let i = -1; i <= 1; i++) {
+    base.box('iron', 0.13 * i, -0.24, halfDepth + 0.44, 0.056, 0.53, 0.068)
+  }
+  treadle.parts.disc('wood', x, 0.04, z, 0.62, 0.022)
   treadle.parts.ring('rim', x, 0.052, z, 0.56)
   water.parts.disc('water', wetCup.x, 0.46, wetCup.z, 0.293, 0.021)
   water.parts.ring('water', wetCup.x, 0.035, wetCup.z, 0.625)
