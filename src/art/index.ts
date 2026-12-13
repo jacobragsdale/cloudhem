@@ -1,66 +1,160 @@
-import {
-  Color, CylinderGeometry, Mesh, MeshBasicMaterial, OrthographicCamera,
-  RingGeometry, Scene, WebGLRenderer,
-} from 'three'
-import {
-  CAMERA_PITCH, MAX_PIXEL_RATIO, PALETTE, ROOF, SURFACES,
-  type ArtModule, type Surface,
-} from '../shared'
+import { OrthographicCamera, Scene, WebGLRenderer } from 'three'
+import { DT, MAX_PIXEL_RATIO, ROOF, type ArtModule, type Frame, type RoomGroup } from '../shared'
+import { Blocks, distance, heading, mix, pitch } from './blocks'
+import { Effects } from './effects'
+import { Loft } from './loft'
+import { machine } from './machines'
+import { ink, Press } from './print'
+import { Rain } from './rain'
+import { tailor } from './tailor'
+import { Tells } from './tells'
+
+function actors(
+  blocks: Blocks,
+  effects: Effects,
+  frame: Frame,
+  before: Frame | null,
+  alpha: number,
+  time: number,
+  spins: Map<number, number>,
+) {
+  for (const a of frame.actors) {
+    const prev = before?.actors.find((p) => p.id === a.id) ?? a
+    const x = mix(prev.pos.x, a.pos.x, alpha)
+    const z = mix(prev.pos.z, a.pos.z, alpha)
+    const age = a.pose === prev.pose && a.poseTime >= prev.poseTime ? mix(prev.poseTime, a.poseTime, alpha) : a.poseTime
+    const delta = heading(a.facing) - heading(prev.facing)
+    const yaw =
+      a.pose === prev.pose ? heading(prev.facing) + Math.atan2(Math.sin(delta), Math.cos(delta)) * alpha : heading(a.facing)
+    const hit = effects.flash(a.id, time)
+    blocks.push(x, 0, z)
+    const size = a.radius * 2 + 0.55
+    blocks.put('disc', ink.black, 0.28, 0.056, 0.11, size * 1.31, 1, size * 0.86, -0.34, 0, 0, 'shadow')
+    blocks.put('disc', ink.black, 0, 0.058, 0, size * 0.85, 1, size * 0.67, 0, 0, 0, 'shadow')
+    if (a.kind === 'tailor') tailor(blocks, a, yaw, frame.phase === 'down' ? frame.phaseTime : age, time, hit)
+    else {
+      const spin = a.kind === 'reel' ? (spins.get(a.id) ?? 0) - ((1 - alpha) * distance(prev.pos, a.pos)) / 0.9 : 0
+      machine(blocks, a, yaw, age, hit, spin)
+    }
+    blocks.pop()
+  }
+
+  for (const shot of frame.shots) {
+    const prev = before?.shots.find((p) => p.id === shot.id) ?? shot
+    const d = shot.radius * 2
+    blocks.push(mix(prev.pos.x, shot.pos.x, alpha), 0.4, mix(prev.pos.z, shot.pos.z, alpha), heading(shot.velocity))
+    blocks.put('disc', ink.black, 0, -0.35, 0, d, 1, d, 0, 0, 0, 'shadow')
+    blocks.put('gem', ink.vermilion, 0, 0, -0.32, d * 0.87, d * 0.87, 0.97, 0, 0, 0, 'ghost')
+    blocks.put('stone', ink.black, 0, 0, 0, d + 0.17, d + 0.17, d + 0.17)
+    blocks.put('stone', ink.vermilion, 0, 0.11, 0, d + 0.045, d + 0.045, d + 0.045, 0, 0, 0, 'solid')
+    blocks.put('stone', ink.white, 0, 0.24, 0, d * 0.43, d * 0.43, d * 0.43, 0, 0, 0, 'solid')
+    blocks.pop()
+  }
+}
 
 export function createArt(canvas: HTMLCanvasElement): ArtModule {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   const scene = new Scene()
-  scene.background = new Color(PALETTE.aubergine)
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100)
-  const pitch = CAMERA_PITCH * Math.PI / 180
-  camera.position.set(0, 40 * Math.sin(pitch), 40 * Math.cos(pitch))
-  camera.lookAt(0, 0, 0)
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 120)
+  camera.rotation.x = -pitch
+  const press = new Press()
+  const blocks = new Blocks(press)
+  const tells = new Tells()
+  const effects = new Effects()
+  const loft = new Loft()
+  const spins = new Map<number, number>()
+  scene.add(press.sky, blocks.root, tells.root)
+  let rain: Rain | undefined
+  let room: RoomGroup | undefined
+  let current: Frame | null = null
+  let before: Frame | null = null
+  let time = 0,
+    last = 0
+  let width = 0,
+    height = 0,
+    ratio = 0
 
-  const materials = new Map<Surface, MeshBasicMaterial>()
-  function material(surface: Surface) {
-    let ink = materials.get(surface)
-    if (!ink) {
-      ink = new MeshBasicMaterial({ color: PALETTE[SURFACES[surface]] })
-      materials.set(surface, ink)
-    }
-    return ink
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas
+    const pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO)
+    if (!w || !h || (w === width && h === height && ratio === pixelRatio)) return
+    width = w
+    height = h
+    ratio = pixelRatio
+    renderer.setDrawingBufferSize(w, h, pixelRatio)
+    // Leave headroom for the raised loom and a cutaway under the front lip.
+    const half = Math.max(ROOF.depth * Math.sin(pitch) + 5.45, ((ROOF.width + 3.3) * h) / w) / 2
+    camera.top = half
+    camera.bottom = -half
+    camera.right = (half * w) / h
+    camera.left = -camera.right
+    press.view.value.set(2 * camera.right, 2 * camera.top)
+    camera.updateProjectionMatrix()
   }
 
-  const tailor = new Mesh(new CylinderGeometry(0.32, 0.55, 0.8, 8), material('coat'))
-  const hat = new Mesh(new CylinderGeometry(0.4, 0.45, 0.24, 8), material('porcelain'))
-  hat.position.y = 0.5
-  tailor.add(hat)
-  const knot = new Mesh(new RingGeometry(0.3, 0.42, 6), material('thread'))
-  knot.rotation.x = -Math.PI / 2
-  scene.add(tailor, knot)
+  function reset() {
+    effects.reset()
+    tells.reset()
+    loft.reset()
+    spins.clear()
+    time = 0
+    current = before = null
+  }
 
   return {
-    material,
-    render(room, frame) {
-      if (room.parent !== scene) scene.add(room)
-      const { clientWidth: w, clientHeight: h } = canvas
-      if (!w || !h) return
-      const ratio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO)
-      if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
-        renderer.setPixelRatio(ratio)
-        renderer.setSize(w, h, false)
-        const half = Math.max(ROOF.depth * Math.sin(pitch), ROOF.width * h / w) * 0.65
-        camera.top = half
-        camera.bottom = -half
-        camera.right = half * w / h
-        camera.left = -camera.right
-        camera.updateProjectionMatrix()
+    material: press.material,
+    render(nextRoom, frame, events, alpha) {
+      if (room !== nextRoom) {
+        room?.removeFromParent()
+        rain?.dispose()
+        room = nextRoom
+        rain = new Rain(room, press)
+        scene.add(room, rain.flowers)
+        reset()
       }
-      const player = frame.actors.find(actor => actor.kind === 'tailor')
-      if (player) tailor.position.set(player.pos.x, 0.4, player.pos.z)
-      knot.visible = !!frame.knot
-      if (frame.knot) knot.position.set(frame.knot.at.x, 0.02, frame.knot.at.z)
-      knot.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 240))
+      resize()
+      if (events.some((e) => e.type === 'reset') || (current && frame.tick < current.tick)) reset()
+      if (frame.tick !== current?.tick) {
+        before = current
+        current = frame
+        // Roll by arc length travelled. Keep the angle through stops and windups.
+        for (const id of spins.keys()) if (!frame.actors.some((a) => a.id === id)) spins.delete(id)
+        for (const a of frame.actors) {
+          if (a.kind !== 'reel') continue
+          const prev = before?.actors.find((p) => p.id === a.id)
+          if (prev) spins.set(a.id, (spins.get(a.id) ?? 0) + distance(prev.pos, a.pos) / 0.9)
+        }
+      }
+      // Keep the previous sample for every draw of the same tick. Never
+      // rewind during hit stop when main pins alpha at one.
+      const now = performance.now() * 0.001
+      const dt = frame.started ? Math.max(0, (frame.tick + alpha) * DT - time) : Math.min(0.06, now - last)
+      last = now
+      time += dt
+      const rainTime = frame.phase === 'rain' ? frame.phaseTime : 0
+      press.rain.value = rainTime
+      press.time.value = time
+      const player = frame.actors.find((a) => a.kind === 'tailor')
+      effects.consume(events, time, player ? heading(player.facing) : 0)
+      const kick = effects.recoil(time)
+      camera.position.set(kick.x, 40 * Math.sin(pitch) + 0.7, 40 * Math.cos(pitch) + kick.z)
+
+      blocks.begin()
+      loft.draw(blocks, room, frame, time, dt)
+      rain?.draw(blocks, room, rainTime)
+      tells.draw(frame, events, time)
+      actors(blocks, effects, frame, before, alpha, time, spins)
+      effects.draw(blocks, frame, time)
+      blocks.end()
       renderer.render(scene, camera)
     },
     dispose() {
-      for (const mesh of [tailor, hat, knot]) mesh.geometry.dispose()
-      for (const ink of materials.values()) ink.dispose()
+      reset()
+      scene.clear()
+      rain?.dispose()
+      tells.dispose()
+      blocks.dispose()
+      press.dispose()
       renderer.dispose()
     },
   }
