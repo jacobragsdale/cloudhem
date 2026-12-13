@@ -1,4 +1,4 @@
-import { TAILOR_HP, THREAD_LIFETIME, type Frame, type GameEvent, type Thread, type V } from '../shared'
+import { BED, ROOF, TAILOR_HP, THREAD_LIFETIME, WHEEL, type Frame, type GameEvent, type Thread, type V } from '../shared'
 import { Blocks, bearing, clamp, distance, ease, mix, noise, tau } from './blocks'
 import { ink as c } from './print'
 
@@ -12,6 +12,7 @@ function silk(b: Blocks, thread: Thread, time: number) {
   b.line(c.saffron, 0, 0, 0, length, 0.007, width * 3.6, 'aura')
   b.line(c.saffron, 0, 0, 0, length, 0.011, width * 1.92, 'ghost')
   // One ordered batch, above the actors but beneath the five sockets.
+  b.line(c.saffron, 0, 0, 0, length, 0.014, width * 1.48, 'flare')
   b.line(c.paleGold, 0, 0, 0, length, 0.014, width, 'flare')
   b.line(c.white, 0, 0, 0, length, 0.014, width * 0.41, 'flare')
   for (const z of [0, length]) {
@@ -42,13 +43,55 @@ function silk(b: Blocks, thread: Thread, time: number) {
   b.pop()
 }
 
-function spill(b: Blocks, at: V, age: number) {
+// Pick open patches of stone once, before the gems bounce. Upright
+// guardians hide the floor to their north in the orthographic view.
+function spillSites(frame: Frame, at: V) {
+  const sites: V[] = []
+  const spokes = 24
+  const clearance = 0.55
   for (let i = 0; i < TAILOR_HP; i++) {
-    const a = (i * tau) / TAILOR_HP + 0.16
-    const d = (0.94 + 0.71 * noise(i)) * clamp(age * 2.1) ** 0.64
-    const hop = Math.abs(Math.sin((age + 0.09) * 12)) * (1 - clamp(age / 0.68))
-    const x = at.x + Math.cos(a) * d,
-      z = at.z + Math.sin(a) * d
+    let best = -Infinity
+    let site = at
+    // Try a wider bounce if the first ring is crowded.
+    for (let j = 0; j < 2 * spokes; j++) {
+      const a = (i * tau) / TAILOR_HP + 0.16 + (j * tau) / spokes
+      const d = (j < spokes ? 1.34 : 2.15) + 0.45 * noise(i + j)
+      const x = at.x + Math.cos(a) * d
+      const z = at.z + Math.sin(a) * d
+      const edge = ROOF.width / 2 - Math.abs(x)
+      const end = ROOF.depth / 2 - Math.abs(z)
+      let gap = Math.min(
+        Math.min(edge, end, (edge + end - 2.5) * Math.SQRT1_2) - 0.65,
+        Math.max(Math.abs(x - BED.at.x) - BED.width / 2, Math.abs(z - BED.at.z + 0.46) - BED.depth / 2 - 0.46),
+        Math.hypot(x - WHEEL.at.x, z - WHEEL.at.z + 0.35) - WHEEL.radius - 0.35,
+        Math.hypot(x - frame.cup.at.x, z - frame.cup.at.z + 0.4) - 0.8,
+      )
+      for (const actor of frame.actors) {
+        const fallen = actor.kind === 'tailor'
+        const dx = fallen ? actor.facing.x * 1.32 : 0
+        const dz = fallen ? actor.facing.z * 1.32 : -actor.radius
+        gap = Math.min(gap, Math.hypot(x - actor.pos.x - dx, z - actor.pos.z - dz) - actor.radius - 0.32)
+      }
+      for (const other of sites) gap = Math.min(gap, Math.hypot(x - other.x, z - other.z) - 0.54)
+      const score = gap - (j >= spokes ? 0.18 : 0)
+      if (score > best) {
+        best = score
+        site = { x, z }
+        if (best >= clearance) break
+      }
+    }
+    sites.push(site)
+  }
+  return sites
+}
+
+function spill(b: Blocks, at: V, sites: V[], age: number) {
+  const travel = clamp(age * 2.1) ** 0.64
+  const hop = Math.abs(Math.sin((age + 0.09) * 12)) * (1 - clamp(age / 0.68))
+  for (const site of sites) {
+    const a = bearing(at, site)
+    const x = at.x + (site.x - at.x) * travel,
+      z = at.z + (site.z - at.z) * travel
     b.put('disc', c.black, x, 0.046, z, 0.36, 1, 0.31, 0, 0, 0, 'shadow')
     b.halo(c.verdigris, x, 0.173 + hop, z, 0.92)
     b.put('gem', c.jade, x, 0.14 + hop, z, 0.37, 0.32, 0.36, a, hop * 7)
@@ -129,6 +172,7 @@ export class Effects {
     shard: false,
   }))
   private cursor = 0
+  private sites: V[] | undefined
   private flashes = new Map<number, number>()
   private fractures: Fracture[] = []
   private cuts: { a: V; b: V; time: number }[] = []
@@ -137,6 +181,7 @@ export class Effects {
 
   reset() {
     this.cursor = 0
+    this.sites = undefined
     this.flashes.clear()
     this.cuts.length = 0
     this.fractures.length = 0
@@ -258,7 +303,10 @@ export class Effects {
     if (frame.thread) silk(b, frame.thread, time)
     if (frame.phase === 'down') {
       const p = frame.actors.find((a) => a.kind === 'tailor')
-      if (p) spill(b, p.pos, frame.phaseTime)
+      if (p) {
+        this.sites ??= spillSites(frame, p.pos)
+        spill(b, p.pos, this.sites, frame.phaseTime)
+      }
     }
     if (this.dash) {
       const { a, b: end, time: start } = this.dash
@@ -269,12 +317,13 @@ export class Effects {
         b.push(a.x, 0, a.z, bearing(a, end))
         for (let i = 0; i < 5; i++) {
           const z = i * 0.2 * len
-          const u = (age - z * 0.03) / 0.18
+          const u = (age - z * 0.03) / 0.2
           if (u < 0 || u >= 1) continue
           const hue = u < 0.38 ? c.cobalt : c.cyan
           b.push(0, 0.73, z, 0, 0.56, 0, 1 - u * 0.78)
           b.put('skirt', hue, 0, 0, 0, 0.96, 1.32, 1.08, 0, 0, 0, 'aura')
           b.put('stone', hue, 0, 0.76, 0, 0.94, 0.91, 1.18, 0, 0, 0, 'ghost')
+          b.halo(c.cyan, 0, 0.94, 0, 1.38)
           for (const s of [-1, 1]) {
             b.put('gem', c.cyan, s * (0.32 + u * 0.63), 0.17, -0.46, 0.113, 0.16, 1.72, 0, -0.44, 0, 'ghost')
           }

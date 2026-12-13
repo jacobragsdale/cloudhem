@@ -5,7 +5,7 @@ import { ink as c } from './print'
 function diagram(b: Blocks, t: number) {
   const u = t % 2.65
   const travel = ease((u - 0.25) / 0.73)
-  b.push(0, 0.073, 0, 2.32)
+  b.push(0, 0.073, 0, 2.16)
   for (const s of [-1, 1]) {
     const on = s === 1 ? u > 0.9 && u < 1.8 : u < 0.62
     b.push(0.095 * s, 0, 2.4 * s, -s * 0.19)
@@ -61,7 +61,9 @@ function knots(b: Blocks, f: Frame, t: number) {
     diagram(b, t)
     b.put('disc', c.black, 0, 0.065, 0, 0.96, 1, 0.91, 0, 0, 0, 'shadow')
     if (!final) {
-      b.push(0, 0.48 + hover, 0)
+      // Keep the lowest loop clear of the boy's hair on the landing.
+      b.halo(c.saffron, 0, 0.14, 0, 1.28)
+      b.push(0, 1.04 + hover, 0)
       fastening(b, false, t)
       b.pop()
     }
@@ -265,12 +267,13 @@ export class Loft {
     const { x, z } = f.cup.at
     if (!f.cup.used && f.phase !== 'rain') {
       const shimmer = 0.5 + 0.5 * Math.cos(t * 4)
-      const h = 0.96 + 0.17 * shimmer
-      b.halo(c.cyan, x, h, z, 1.55)
+      const h = 1.32 + 0.19 * shimmer
+      b.halo(c.cyan, x, h, z, 1.94)
+      b.halo(c.cyan, x, 0.52, z, 2.48)
       b.put('gem', c.steam, x + 0.19, h + 0.11, z, 0.25 * shimmer, 0.067, 0.058, 0, 0, 0, 'solid')
       b.put('gem', c.white, x + 0.19, h + 0.11, z, 0.053, 0.43 * shimmer, 0.054, 0, 0, 0, 'solid')
-      b.put('gem', c.cyan, x, h, z, 0.34, 0.55, 0.34, t, 0, 0, 'solid')
-      b.put('gem', c.steam, x - 0.075, h + 0.03, z + 0.045, 0.1, 0.27, 0.1, t, 0, 0, 'solid')
+      b.put('gem', c.cyan, x, h, z, 0.39, 0.62, 0.34, 0, -pitch, 0, 'solid')
+      b.put('gem', c.steam, x - 0.045, h + 0.16, z + 0.11, 0.1, 0.36, 0.1, 0, -pitch, 0, 'solid')
       b.put('disc', c.cyan, x, 0.48, z, 0.84, 1, 0.84, 0, 0, 0, 'aura')
       b.put('ring', c.steam, x, 0.045, z, 1.37 + shimmer * 0.28, 1, 1.37 + shimmer * 0.28, 0, 0, 0, 'ghost')
     }
@@ -278,6 +281,16 @@ export class Loft {
     const turning = f.phase === 'quiet' || f.phase === 'fight'
     if (turning) this.turn += dt * 0.29
     room.wheel.rotation.y = this.turn
+    // Catch the centre of the chart and four compass points in starlight.
+    b.push(wheel.x, 0, wheel.z, this.turn)
+    b.halo(c.cyan, 0, 0.82, 0, 1.42)
+    for (let i = 0; i < 4; i++) {
+      b.push(0, 0, 0, i * tau / 4)
+      b.put('gem', c.iris, 0, 0.56, 0.78, 0.076, 0.07, 0.32, 0, 0, 0, 'solid')
+      b.put('gem', c.white, 0, 0.57, 0.78, 0.17, 0.055, 0.052, 0, 0, 0, 'solid')
+      b.pop()
+    }
+    b.pop()
     const close = f.actors.some(
       (a) => (a.pose === 'move' || a.pose === 'dash') && Math.hypot(a.pos.x - wheel.x, a.pos.z - wheel.z) < 3.4,
     )

@@ -53,13 +53,13 @@ export class Scarf {
   }
 }
 
-function head(b: Blocks, t: number, glance: number) {
-  b.push(0, 1.63, 0.045, glance * 0.36, -0.53 - 0.31 * glance, 0.06 * Math.sin(t * 3))
-  b.put('stone', c.peach, 0, -0.04, 0.07, 0.84, 0.85, 0.79)
+function head(b: Blocks, t: number, glance: number, turn: number) {
+  b.push(0, 1.63, 0.045, glance * 0.36 - turn, -0.53 - 0.31 * glance - 0.15 * turn, 0.06 * Math.sin(t * 3))
+  b.put('stone', c.peach, 0, -0.04, 0.07, 0.9, 0.85, 0.83)
   for (const s of [-1, 1]) {
-    b.put('stone', c.peach, s * 0.388, -0.06, 0.015, 0.16, 0.24, 0.17)
-    b.put('box', c.black, s * 0.146, -0.06, 0.398, 0.069, 0.145, 0.058, 0.3 * s, 0, 0, 'solid')
-    b.put('box', c.white, s * 0.146, -0.022, 0.428, 0.035, 0.04, 0.025, 0, 0, 0, 'solid')
+    b.put('stone', c.peach, s * 0.388, -0.06, 0.015, 0.19, 0.26, 0.19)
+    b.put('box', c.black, s * 0.146, -0.06, 0.414, 0.069, 0.145, 0.026, 0.3 * s, 0, 0, 'solid')
+    b.put('box', c.white, s * 0.146, -0.022, 0.43, 0.035, 0.04, 0.012, 0, 0, 0, 'solid')
     b.put('gem', c.night, s * 0.344, 0.05, 0.22, 0.19, 0.5, 0.21, 0, 0.26)
   }
   b.put('stone', c.black, 0, 0.107, -0.093, 1, 0.87, 0.94)
@@ -147,11 +147,11 @@ function jewels(b: Blocks, p: Actor, yaw: number, bob: number, step: number, hea
   const lower = front * (p.pose === 'dash' ? 0.41 : p.pose === 'move' ? 0.29 : 0.14)
   b.push(-0.17 * side, 0.91 + bob, 0.44 + lower, 0, -pitch, -0.36 * side - 0.11 * step)
   for (let i = 0; i < TAILOR_HP; i++) {
-    const y = (2 - i) * 0.173
+    const y = (2 - i) * 0.187
     const live = i < p.hp
     const pulse = i === p.hp - 1 ? heal : 0
-    b.put('badge', c.black, 0, y, 0, 0.173, 0.173, 1, 0, 0, Math.PI / 4, 'jewel')
-    b.put('badge', live ? c.verdigris : c.slate, 0, y, 0, 0.102, 0.102, 1, 0, 0, Math.PI / 4, 'jewel')
+    b.put('badge', c.black, 0, y, 0, 0.193, 0.193, 1, 0, 0, Math.PI / 4, 'jewel')
+    b.put('badge', live ? c.verdigris : c.slate, 0, y, 0, 0.118, 0.118, 1, 0, 0, Math.PI / 4, 'jewel')
     if (live) {
       b.put(
         'badge',
@@ -210,30 +210,36 @@ export function tailor(
   for (const s of [-1, 1]) {
     const stride = s * step
     const lift = run ? 0.21 * Math.max(0, s * Math.cos(age * 21)) : 0
-    b.push(s * 0.254, -0.1 + lift, 0.036 + 0.35 * stride, 0, 0.36 * stride)
+    const stance = p.pose === 'idle' ? -0.13 - 0.15 * s : 0.036
+    b.push(s * 0.254, -0.1 + lift, stance + 0.35 * stride, 0, 0.36 * stride)
     b.put('stone', c.night, 0, 0.28, -0.056, 0.263, 0.53, 0.28)
     b.put('box', c.black, 0, -0.055, 0.04, 0.31, 0.175, 0.47)
     b.put('stone', c.slate, 0, 0.04, 0.07, 0.354, 0.34, 0.51)
     b.put('drum', c.bronze, 0, 0.14, -0.045, 0.326, 0.081, 0.32)
     b.pop()
   }
-  b.push(0, bob - 0.27, 0, 0, (dash ? 0.37 : run ? 0.135 : 0) - hit * 0.26, -0.078 * step + 0.26 * snap)
+  // Follow the idle glance with a small turn of the shoulders.
+  const idle = p.pose === 'idle'
+  const look = idle ? ease(-Math.cos(yaw)) * (0.5 + 0.5 * Math.cos(time * 1.1)) : 0
+  const twist = -0.32 * look
+  b.push(0, bob - 0.27, 0, twist, (dash ? 0.37 : run ? 0.135 : 0) - hit * 0.26, -0.078 * step + 0.26 * snap)
   b.put('skirt', coat, 0, 0.57, 0, 0.84, 0.43, 0.64)
   b.put('stone', coat, 0, 0.94, 0, 0.81, 0.795, 0.62)
   b.put('drum', c.black, 0, 0.74, 0, 0.716, 0.145, 0.58)
   b.put('box', c.saffron, 0, 0.74, 0.293, 0.186, 0.14, 0.06)
   for (const s of [-1, 1]) {
     b.put('stone', coat, s * 0.398, 1, 0.04, 0.314, 0.47, 0.38, 0, -0.57 * s * step)
-    b.push(0.228 * s, 0.866, -0.346, -0.18 * s, 0.41 + 0.19 * speed, s * 0.13)
-    b.put('box', c.marine, 0, 0, 0, 0.384, 0.774, 0.098)
-    b.put('box', c.saffron, 0, -0.391, 0, 0.4, 0.079, 0.122, 0, 0, 0, 'solid')
+    b.push(0.228 * s, 0.9, -0.346, -0.18 * s, 0.34 + 0.19 * speed, s * 0.13)
+    b.put('box', c.cobalt, 0, 0, 0, 0.384, 0.68, 0.098)
+    b.put('box', c.saffron, 0, -0.34, 0, 0.4, 0.079, 0.122, 0, 0, 0, 'solid')
     b.pop()
   }
   b.put('stone', c.night, 0.44, 0.82 + 0.48 * snap, 0.21 + 0.25 * step, 0.245, 0.27, 0.27)
   needle(b, p, age, step, snap)
   b.put('drum', c.saffron, 0, 1.205, 0, 0.841, 0.169, 0.762, 0, 0, -0.09, 'solid')
-  scarf.draw(b, yaw, time, dt, speed)
-  head(b, time, p.pose === 'idle' ? ease(age - 0.4) * (0.55 + 0.45 * Math.cos(time * 1.7)) : 0)
+  scarf.draw(b, yaw + twist, time, dt, speed)
+  const glance = idle ? ease(age - 0.4) * (0.55 + 0.45 * Math.cos(time * 1.7)) : 0
+  head(b, time, glance, 1.46 * look)
   b.pop()
   b.pop()
   if (!down) jewels(b, p, yaw, bob, step, heal)

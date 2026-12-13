@@ -143,6 +143,7 @@ export function createArt(canvas: HTMLCanvasElement): ArtModule {
       time += dt
       const rainTime = frame.phase === 'rain' ? frame.phaseTime : 0
       press.rain.value = rainTime
+      press.spring.value.set(frame.cup.at.x, frame.cup.at.z)
       press.time.value = time
       const player = frame.actors.find((a) => a.kind === 'tailor')
       effects.consume(events, time, player ? heading(player.facing) : 0)

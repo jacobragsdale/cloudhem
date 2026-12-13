@@ -149,12 +149,12 @@ function spring(b: Blocks, t: number, scale: number, rim: number) {
   const d = 1.23 + ripple
   b.put('ring', c.cyan, 0, 0.048, 0, d, 1, d, 0, 0, 0, 'aura')
   b.push(0, rim, 0, 0, 0, 0, scale)
-  b.halo(c.paleGold, 0, 0.51, 0, 1.27)
+  b.halo(c.paleGold, 0, 0.51, 0, 0.98)
   for (let i = 0; i < 10; i++) {
     const a = (i * tau) / 10 + t * 0.45
     const x = 0.27 * Math.sin(a),
       z = 0.27 * Math.cos(a)
-    b.put('gem', i % 2 ? c.verdigris : c.paleGold, x, 0.345, z, 0.085, 0.144, 0.276, a, -0.45, 0, 'ghost')
+    b.put('gem', i % 2 ? c.verdigris : c.paleGold, x, 0.345, z, 0.138, 0.144, 0.305, a, -0.45, 0, 'ghost')
     const u = (t * 0.65 + noise(i)) % 1
     b.put('gem', c.paleGold, x * 1.35, 0.34 + u * 0.72, z * 1.35, 0.031, 0.107 * (1 - u), 0.031, 0, 0, 0, 'solid')
   }

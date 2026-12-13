@@ -10,7 +10,6 @@ export const ink = {
   dusk: '#6540c3',
   iris: '#dbbcff',
   night: '#10112d',
-  marine: '#12338c',
   jade: '#098f85',
 }
 
@@ -87,18 +86,23 @@ const vertexShader = /* glsl */ `
 const horizon = /* glsl */ `
   vec3 skyInk(vec2 p, float wet) {
     float bank = smoothstep(-11.,10.,p.y);
-    float wisp = sin(p.y*2. + .8*sin(p.x*.5 + time*.062) + time*.12);
+    float drift = p.x*.5 + time*.062;
+    float wisp = sin(p.y*1.4 + .8*sin(drift) + time*.12);
     vec3 tint = mix(vec3(.026,.014,.077), vec3(.136,.063,.32),bank);
     // Backlight the ruin silhouettes, fading to midnight at the corners.
     float veil = smoothstep(11.,21.,length(p*vec2(1.,.93)));
     float shaft = sin(p.x*.89-p.y*.36+.24*sin(time*.11));
     tint *= (.82+.18*wisp+.13*shaft)*(1.-.68*veil);
+    // Light from below picks out the banks behind the aqueducts.
+    float rim = p.y - 5. - 1.8*sin(drift*.7) + .4*wisp;
+    tint += vec3(.15,.04,.29) * (1.-smoothstep(0.,6.,abs(rim))) * (.7+.3*shaft);
     return tint * mix(vec3(1.),vec3(.46,1.63,1.15),min(1.,wet*.5));
   }
 `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 plate;
+  uniform vec2 spring;
   uniform float roof, rain, opacity, time, powered;
   varying vec3 face, local, world, paint;
   varying float seed;
@@ -156,6 +160,12 @@ const fragmentShader = /* glsl */ `
         col *= mix(vec3(1.),vec3(.45,.92,1.08),wet);
         col += wet*(vec3(.001,.039,.076)*pool + vec3(.003,.19,.26)*
           step(1.32,reflection)*step(.46,grain)*(.24+.76*shaft));
+        // The tall spring bloom casts a broken reflection toward the camera.
+        vec2 offset = p - spring;
+        float mirror = length(vec2(offset.x + .14*ripple, .55*offset.y - .67));
+        float gleam = (1.-smoothstep(.1,1.26,mirror))*smoothstep(2.,2.8,rain);
+        col += gleam * (vec3(.006,.125,.068)*(.7+.3*ripple)
+          + vec3(.36,.34,.061)*step(.71,ripple)*step(.42,grain));
       }
     }
     if (world.y < -1.) {
@@ -178,6 +188,7 @@ const fragmentShader = /* glsl */ `
 export class Press {
   private readonly materials = new Map<Surface | 'parts', ShaderMaterial>()
   readonly rain = { value: 0 }
+  readonly spring = { value: new Vector2() }
   readonly time = { value: 0 }
   readonly view = { value: new Vector2() }
 
@@ -202,6 +213,7 @@ export class Press {
           powered: { value: surface === 'porcelain' ? 1 : 0 },
           roof: { value: surface === 'tile' ? 1 : 0 },
           rain: this.rain,
+          spring: this.spring,
           time: this.time,
           opacity: { value: shadow ? 0.65 : 1 },
         },
@@ -228,13 +240,21 @@ export class Press {
       void main() {
         vec2 p = (v-.5)*view;
         vec3 c = skyInk(p,rain);
-        float distanceFade = smoothstep(19.,28.,abs(p.y));
+        float distanceFade = smoothstep(11.,22.,abs(p.y));
         for (int i=0;i<3;i++) {
           float k = float(i);
           float x = p.x*.42 + 4.1*k + time*.055;
-          float h = p.y-k*3.6-.56*cos(x)-.34*sin(x*2.2);
-          c += distanceFade*vec3(.009,.004,.028)*step(3.,mod(h,9.));
+          float h = p.y-k*3.6-.86*cos(x)-.54*sin(x*2.2);
+          float wave = mod(h,9.);
+          c += distanceFade*vec3(.015,.006,.039)*smoothstep(4.,8.,wave)*(1.-smoothstep(8.,9.,wave));
         }
+        // Sparse drifting lights beyond the model on tall screens.
+        vec2 cell = p*.61 + vec2(-time*.026,time*.012);
+        vec2 id = floor(cell);
+        vec2 seed = fract(sin(mat2(33.1,19.4,74.3,61.7)*id)*541.7);
+        vec2 delta = fract(cell)-(.1+.8*seed);
+        float star = max(0.,1.-length(delta*vec2(37.,19.)));
+        c += distanceFade * vec3(.41,.36,.84)*star*(.55+.45*sin(time+seed.y*37.));
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
       }`,

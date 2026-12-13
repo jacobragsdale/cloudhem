@@ -20,7 +20,7 @@
   background:
     radial-gradient(ellipse 53% 34% at 50% var(--focus), var(--obsidian) 4%, transparent 99%),
     linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--obsidian) 14%, transparent) 80%, var(--obsidian) 120%),
-    radial-gradient(ellipse 30% 19% at 50% 76%, transparent, color-mix(in srgb, var(--obsidian) 59%, transparent));
+    radial-gradient(ellipse 30% 19% at 50% 76%, transparent, color-mix(in srgb, var(--obsidian) 44%, transparent));
 }
 
 .loft-title h1 {
@@ -110,7 +110,7 @@
 }
 
 .loft-lesson {
-  top: calc(50vh - min(16vh, 10.7vw));
+  top: calc(50vh - min(20.5vh, 13.7vw) - 1.3em);
   width: max-content;
   padding: .55em 1.25em;
   left: 50%;
@@ -179,6 +179,10 @@
 }
 
 @media (max-height: 480px) {
+  .loft-landing span, .loft-lesson {
+    padding-block: .25em;
+  }
+
   .loft-title p {
     margin: .35em 0 .8em;
   }

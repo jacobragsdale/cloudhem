@@ -1,12 +1,12 @@
 # Cloudhem
 
-**The rain has been sewn shut.** A little tailor in a thimble hat has climbed to the Catchloft, a rooftop nursery above the clouds. Draw a gold thread through the machines guarding the loom, snap it tight, and see what grows.
+**The rain has been sewn shut.** A boy with a needle-blade and a saffron scarf follows the sound of a single drip to the Catchloft, a ruined sanctuary above a violet sea of clouds. Its keepers are long gone. Their machines still stitch the sky shut.
 
 [Play Cloudhem in your browser](https://jacobragsdale.github.io/cloudhem/) · Single player · Keyboard · WebGL 2
 
-## On the roof
+## Explore the Catchloft
 
-Take a look around. The machines sleep until you dash through the brass knot and snap your thread. From the starting position, tap **K** then **L**.
+Follow the glowing runes across the basalt to the moss-covered shrine and the turning astrolabe. The guardians sleep until you dash through the gold practice knot and snap your thread. From the landing, tap **K** then **L**.
 
 | Action | Controls |
 | --- | --- |
@@ -19,7 +19,9 @@ Take a look around. The machines sleep until you dash through the brass knot and
 
 Your thread lasts **1.5 seconds**. Walk away and snap it from anywhere to cut flying beads or break a Press’s guard. Catch a machine or knot and you can dash again immediately.
 
-The five white buttons on your coat are your health. The wet cup west of the seed bed can mend one lost button per run. A retry skips the practice knot.
+The **five glowing emerald gems** on your cape show your health. Touch the cyan spring chalice west of the shrine to restore one lost gem per run. A retry skips the practice knot.
+
+Survive three waves, then cut the last fastening beneath the sky-loom. Stay a while in the rain to see what blooms.
 
 ## Run locally
 
@@ -34,4 +36,4 @@ pnpm dev
 
 Open the local URL printed by Vite. To check the TypeScript and try the production build, run `pnpm build` followed by `pnpm preview`. The build includes `pnpm typecheck` and writes the static site to `dist/`.
 
-Cloudhem uses Three.js for the rooftop and Web Audio for the score and sound effects. All geometry, patterns and sounds are generated locally.
+Cloudhem uses Three.js for the sanctuary and Web Audio for the score and sound effects. All geometry, patterns and sounds are generated locally.

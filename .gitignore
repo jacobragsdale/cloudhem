@@ -3,3 +3,4 @@ dist/
 *.tsbuildinfo
 .scaffold-done.json
 .qa-done.json
+.neon-qa-done.json
