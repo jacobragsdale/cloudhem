@@ -49,11 +49,12 @@ function shapes() {
     hoop: new TorusGeometry(0.434, 0.066, 5, 18),
     disc: new RingGeometry(0, 0.5, 16).rotateX(-Math.PI / 2),
     ring: new RingGeometry(0.455, 0.5, 40).rotateX(-Math.PI / 2),
+    badge: new PlaneGeometry(),
     plane: new PlaneGeometry().rotateX(-Math.PI / 2),
   }
 }
 type Block = keyof ReturnType<typeof shapes>
-type Layer = 'form' | 'solid' | 'shadow' | 'aura' | 'ghost' | 'flare' | 'rain' | 'halo'
+type Layer = 'form' | 'solid' | 'shadow' | 'aura' | 'ghost' | 'flare' | 'rain' | 'halo' | 'jewel'
 
 class Batch {
   mesh: InstancedMesh
@@ -114,7 +115,10 @@ export class Blocks {
         void main() {
           p = position.xz*2.;
           hue = instanceColor;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+          // Always face the lens, even inside a rotated local frame.
+          vec4 center = modelViewMatrix * instanceMatrix[3];
+          center.xy += vec2(position.x,-position.z) * length(instanceMatrix[0].xyz);
+          gl_Position = projectionMatrix * center;
         }`,
       fragmentShader: `varying vec2 p; varying vec3 hue;
         void main() {
@@ -131,6 +135,7 @@ export class Blocks {
       aura: flat(0.24),
       ghost: flat(0.5),
       flare: flat(1, true),
+      jewel: flat(1, true),
       rain: flat(0.55),
     }
   }
@@ -188,8 +193,9 @@ export class Blocks {
     const id = shape + layer
     let batch = this.batches.get(id)
     if (!batch) {
-      const order = { form: 0, solid: 1, shadow: 2, aura: 3, ghost: 5, rain: 6, flare: 7, halo: 5 }[layer]
-      const capacity = layer === 'rain' ? 640 : shape === 'box' || shape === 'gem' ? 768 : 192
+      const order = { form: 0, solid: 1, shadow: 2, aura: 3, ghost: 5, rain: 6, flare: 7, halo: 5, jewel: 8 }[layer]
+      const capacity =
+        layer === 'rain' || layer === 'halo' ? 640 : shape === 'box' || shape === 'gem' || shape === 'badge' ? 768 : 192
       batch = new Batch(this.root, this.shapes[shape], this.paints[layer], order, capacity)
       this.batches.set(id, batch)
     }
@@ -202,7 +208,7 @@ export class Blocks {
   }
 
   halo(color: string, x: number, y: number, z: number, size: number) {
-    this.put('plane', color, x, y, z, size, 1, size, 0, Math.PI / 2 - pitch, 0, 'halo')
+    this.put('plane', color, x, y, z, size, 1, size, 0, 0, 0, 'halo')
   }
 
   line(color: string, x: number, z: number, x2: number, z2: number, y: number, width: number, layer: Layer = 'solid') {

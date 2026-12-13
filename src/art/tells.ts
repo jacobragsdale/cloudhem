@@ -9,7 +9,7 @@ import { ink } from './print'
 const fragmentShader = /* glsl */ `
   varying vec2 p;
   uniform vec2 extent;
-  uniform vec3 red, black;
+  uniform vec3 red, black, hot;
   uniform float mode, progress, dissolve, launch;
 
   void main() {
@@ -27,22 +27,25 @@ const fragmentShader = /* glsl */ `
       chase = abs(length(p) - r*(1.-progress));
     }
     if (edge < 0.) discard;
-    float band = step(.51, fract(stripe - progress*1.5));
-    float trim = mode > 1.5 ? .045 : .17;
-    float ray = mode > 1.5 ? step(abs(p.x),.072) : 0.;
+    float band = step(.49, fract(stripe - progress*1.5));
+    float trim = mode > 1.5 ? .048 : .194;
+    float ray = mode > 1.5 ? step(abs(p.x),.066) : 0.;
     float mark = max(ray, step(edge,trim));
-    float alpha = mix(mode > 1.5 ? .19 : .31, .96, mark);
-    vec3 color = mix(red,black,band*.33);
+    float alpha = mix(mode > 1.5 ? .17 : .33, .99, mark);
+    vec3 color = mix(red,black,band*.55);
     color = mix(color, mix(black,red,band), mark);
-    if (edge < .035 || chase < .066 || ray > .5 && band > .5) {
-      color = red; alpha = 1.;
+    float lock = smoothstep(.66,1.,progress);
+    if (edge < .034 || chase < .072 || (ray > .5 && band > .5)) {
+      color = mix(red,hot,max(lock,step(chase,.07)));
+      alpha = 1.;
     }
+    if (chase < .025) color = mix(hot,vec3(1.,.71,.91),.67);
     if (dissolve > 0.) {
       if (fract(floor(p.x*9.)*.31+floor(p.y*12.)*.73) < dissolve) discard;
-      color = mix(black, vec3(.74,.64,.86), mark);
+      color = launch > 0. ? mix(black,hot,max(mark,band*.67)) : mix(black,vec3(.27,.13,.54),mark);
       alpha *= 1.-dissolve;
     }
-    gl_FragColor = vec4(mix(color,vec3(1.,.48,.24),launch),alpha);
+    gl_FragColor = vec4(color,alpha);
     #include <colorspace_fragment>
   }`
 
@@ -53,6 +56,7 @@ function projection(geometry: PlaneGeometry) {
     progress: { value: 0 },
     dissolve: { value: 0 },
     launch: { value: 0 },
+    hot: { value: new Color(ink.magenta) },
     red: { value: new Color(ink.vermilion) },
     black: { value: new Color(ink.black) },
   }
@@ -81,8 +85,8 @@ function projection(geometry: PlaneGeometry) {
       uniforms.dissolve.value = dissolve
       uniforms.launch.value = launch
       if (shape.type !== 'disc') {
-        const { a, b, width } = shape.type === 'line' ? shape
-          : { a: shape.at, b: shape.ends[ray]!, width: 2 * BEAD_RADIUS }
+        const { a, b, width } =
+          shape.type === 'line' ? shape : { a: shape.at, b: shape.ends[ray]!, width: 2 * BEAD_RADIUS }
         w = width
         d = distance(a, b) + width
         mesh.position.set((a.x + b.x) / 2, 0.086, (a.z + b.z) / 2)

@@ -1,5 +1,5 @@
 import { BED, FINAL_KNOT, KNOT_LOWER_TIME, LOOM, SHUTTER_WARNING, WHEEL, type Frame, type RoomGroup } from '../shared'
-import { Blocks, clamp, ease, mix, noise, tau } from './blocks'
+import { Blocks, bearing, distance, clamp, ease, mix, noise, pitch, tau } from './blocks'
 import { ink as c } from './print'
 
 function diagram(b: Blocks, t: number) {
@@ -35,7 +35,8 @@ function diagram(b: Blocks, t: number) {
 }
 
 function fastening(b: Blocks, final: boolean, t: number) {
-  const cord = final ? c.vermilion : c.saffron
+  const cord = final ? c.violet : c.saffron
+  b.halo(cord, 0, 0.09, 0, 1.84 + 0.24 * Math.cos(t * 4))
   b.push(0, 0, 0, t * 0.69, 0.2 * Math.sin(t * 1.8))
   for (let i = 0; i < 3; i++) {
     b.push(0, 0, 0, (i * tau) / 3)
@@ -45,7 +46,7 @@ function fastening(b: Blocks, final: boolean, t: number) {
     b.pop()
   }
   b.put('stone', c.black, 0, 0.06, 0, 0.59, 0.43, 0.59)
-  b.put('gem', final ? c.vermilion : c.paleGold, 0, 0.225, 0, 0.37, 0.48, 0.37, 0, 0, 0, 'solid')
+  b.put('gem', final ? c.cyan : c.paleGold, 0, 0.225, 0, 0.37, 0.48, 0.37, 0, 0, 0, 'solid')
   b.pop()
 }
 
@@ -68,7 +69,7 @@ function knots(b: Blocks, f: Frame, t: number) {
   }
   if (f.phase === 'fight' && f.phaseTime < 0.81) {
     const u = clamp(f.phaseTime / 0.6)
-    b.put('gem', c.verdigris, 0, 1.69 * (1 - u * u) + 0.1, LOOM.z + 1.1, 0.27 * (1 - u), 0.68, 0.27)
+    b.put('gem', c.cyan, 0, 1.69 * (1 - u * u) + 0.1, LOOM.z + 1.1, 0.27 * (1 - u), 0.68, 0.27)
     if (u > 0.9) {
       const d = (f.phaseTime - 0.54) * 6
       b.put('ring', c.steam, 0, 0.06, LOOM.z + 1.1, d, 1, d)
@@ -81,7 +82,7 @@ function knots(b: Blocks, f: Frame, t: number) {
   const len = Math.hypot(z - LOOM.z - 0.13, y - 1.89)
   b.put(
     'box',
-    c.vermilion,
+    c.violet,
     0,
     (y - 1.89) * 0.5,
     (z - LOOM.z - 0.13) * 0.5,
@@ -106,14 +107,14 @@ function shutters(b: Blocks, f: Frame, t: number) {
       const wind = clamp(1 - remaining / SHUTTER_WARNING)
       for (let i = -3; i <= 3; i++) {
         const rattle = Math.sin(t * 62 + i)
-        b.put('box', c.rust, 0.36 * i, 0.49 + rattle * 0.083, -0.963, 0.32, 0.99, 0.14)
+        b.put('box', c.night, 0.36 * i, 0.49 + rattle * 0.083, -0.963, 0.32, 0.99, 0.14)
         b.put('box', c.vermilion, 0.36 * i, 0.94 + rattle * 0.083, -0.88, 0.27, 0.083, 0.06, 0, 0, 0, 'solid')
       }
       // The lintel hides the upright slats from the south. Echo their
       // vibration on the copper sill, visible at all three entrances.
       for (let i = -3; i <= 3; i++) {
         const dz = 0.076 * Math.cos(i * 4 + t * 62)
-        b.put('plane', i % 2 ? c.rust : c.vermilion, 0.365 * i, 0.044, -0.65 + dz, 0.301, 1, 0.51, 0, 0, 0, 'solid')
+        b.put('plane', i % 2 ? c.night : c.vermilion, 0.365 * i, 0.044, -0.65 + dz, 0.301, 1, 0.51, 0, 0, 0, 'solid')
       }
       b.push(0, 0.046, 0.18, 0, 0, 0, 0.64 + 0.57 * wind)
       if (incoming === 'reel') {
@@ -134,6 +135,119 @@ function shutters(b: Blocks, f: Frame, t: number) {
   }
 }
 
+// A suspended seal and two runs of crossed silk. Each stitch pulls free
+// from the centre outward before its loose end blows back into the storm.
+function canopy(b: Blocks, f: Frame, time: number) {
+  const rain = f.phase === 'rain' ? f.phaseTime : 0
+  if (rain > 1.22) return
+  const part = ease(rain / 0.74)
+  const drop = ease(rain / 0.47)
+  // Trace the inner bevel of the two arcs. Their emissive edge fades
+  // as the stone separates and the water drops through the gap.
+  b.push(LOOM.x, 3.22, LOOM.z + 0.17, 0, -pitch)
+  for (const side of [-1, 1]) {
+    for (let i = -7; i <= 7; i++) {
+      const a = i * 0.16
+      const glint = 0.5 + 0.5 * Math.sin(time * 3 + i * 0.63)
+      b.put(
+        'box',
+        glint > 0.88 ? c.paleGold : c.saffron,
+        side * (1.4 * Math.cos(a) + part * 1.12),
+        1.4 * Math.sin(a),
+        0,
+        (0.036 + glint * 0.032) * (1 - part),
+        0.227,
+        0.046,
+        0,
+        0,
+        side * a,
+        'solid',
+      )
+    }
+  }
+  b.pop()
+  if (drop < 1) {
+    const y = 3.36 - drop * 3.19
+    b.halo(c.cyan, 0, y, LOOM.z + 0.42, 2.12 + 0.2 * Math.sin(time * 3))
+    b.put('gem', c.cyan, 0, y, LOOM.z + 0.42, 0.42, 1.41, 0.32, 0, -pitch, 0, 'solid')
+    b.put('gem', c.white, 0, y + 0.146, LOOM.z + 0.528, 0.126, 0.94, 0.154, 0, -pitch, 0, 'solid')
+  }
+  // Match the projected crosses on the sagging front of the canopy.
+  // Taking over the whole strand at release keeps each loose end alive
+  // after World removes the storm mantle.
+  for (let i = 1; i <= 4; i++) {
+    const pull = ease((rain - 0.141 * i) / 0.62)
+    if (pull === 1) continue
+    for (const side of [-1, 1]) {
+      const x = side * (0.78 * i + pull * 1.7)
+      const y = 1.96 + i * i * 0.041 + pull * 0.87
+      const glow = 0.5 + 0.5 * Math.sin(time * 2.6 - i * 1.21)
+      b.halo(c.violet, x, y, LOOM.z + 0.32, (1.16 + glow * 0.76) * (1 - pull))
+      b.push(x, y, LOOM.z + 0.32, 0, -pitch, side * pull * 1.42, 1 - pull)
+      for (const cross of [-1, 1]) {
+        b.put(
+          'box',
+          glow > 0.82 ? c.iris : c.violet,
+          cross * pull * 0.37,
+          0,
+          0,
+          0.062,
+          0.69,
+          0.052,
+          0,
+          0,
+          cross * (0.77 + pull * 0.43),
+          'solid',
+        )
+      }
+      b.put('gem', c.iris, 0, -0.36, 0, 0.065, 0.149, 0.057, 0, 0, 0, 'solid')
+      b.pop()
+    }
+  }
+}
+
+// Moving glints originate on the supplied paths, even if World changes
+// a joint or adds a branch. Leave most of each dry groove unlit.
+function conduits(b: Blocks, room: RoomGroup, f: Frame, t: number) {
+  if (f.phase === 'rain') return
+  const quiet = f.phase !== 'fight'
+  for (const path of room.gutters) {
+    let passed = 0
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1]!,
+        end = path[i]!
+      const len = distance(a, end)
+      if (!len) continue
+      const angle = bearing(a, end)
+      for (let j = 0; j < len; j += 0.53) {
+        const u = j / len
+        const x = mix(a.x, end.x, u),
+          z = mix(a.z, end.z, u)
+        const phase = (passed + j) * 0.84 - t * 1.74
+        const pulse = Math.max(0, Math.cos(phase)) ** 6
+        if (pulse < 0.025 && j > 0) continue
+        const h = mix(a.y, end.y, u) + 0.018
+        b.put(
+          'gem',
+          quiet && pulse > 0.6 ? c.violet : c.dusk,
+          x,
+          h,
+          z,
+          0.103,
+          0.027,
+          0.12 + 0.34 * pulse,
+          angle,
+          0,
+          0,
+          'solid',
+        )
+        if (quiet) b.halo(c.dusk, x, h + 0.035, z, 1.1 * pulse)
+      }
+      passed += len
+    }
+  }
+}
+
 export class Loft {
   private turn = 0
   private spin = 0
@@ -144,18 +258,20 @@ export class Loft {
   }
 
   draw(b: Blocks, room: RoomGroup, f: Frame, t: number, dt: number) {
+    canopy(b, f, t)
+    conduits(b, room, f, t)
     knots(b, f, t)
     shutters(b, f, t)
     const { x, z } = f.cup.at
     if (!f.cup.used && f.phase !== 'rain') {
       const shimmer = 0.5 + 0.5 * Math.cos(t * 4)
       const h = 0.96 + 0.17 * shimmer
-      b.halo(c.verdigris, x, h, z, 1.55)
+      b.halo(c.cyan, x, h, z, 1.55)
       b.put('gem', c.steam, x + 0.19, h + 0.11, z, 0.25 * shimmer, 0.067, 0.058, 0, 0, 0, 'solid')
       b.put('gem', c.white, x + 0.19, h + 0.11, z, 0.053, 0.43 * shimmer, 0.054, 0, 0, 0, 'solid')
-      b.put('gem', c.verdigris, x, h, z, 0.34, 0.55, 0.34, t, 0, 0, 'solid')
+      b.put('gem', c.cyan, x, h, z, 0.34, 0.55, 0.34, t, 0, 0, 'solid')
       b.put('gem', c.steam, x - 0.075, h + 0.03, z + 0.045, 0.1, 0.27, 0.1, t, 0, 0, 'solid')
-      b.put('disc', c.verdigris, x, 0.48, z, 0.84, 1, 0.84, 0, 0, 0, 'aura')
+      b.put('disc', c.cyan, x, 0.48, z, 0.84, 1, 0.84, 0, 0, 0, 'aura')
       b.put('ring', c.steam, x, 0.045, z, 1.37 + shimmer * 0.28, 1, 1.37 + shimmer * 0.28, 0, 0, 0, 'ghost')
     }
     const wheel = WHEEL.at
@@ -173,7 +289,7 @@ export class Loft {
       const flutter = Math.sin(t * 6 + i * 4)
       b.put(
         'gem',
-        i % 4 ? c.peach : c.chalk,
+        i % 4 ? c.violet : c.verdigris,
         wheel.x + radius * Math.sin(a),
         0.11 + this.spin * (0.32 + 0.25 * flutter),
         wheel.z + radius * Math.cos(a),
@@ -184,6 +300,24 @@ export class Loft {
         flutter * 0.42,
       )
     }
+    // Satellites follow the astrolabe, settling with the wheel on release.
+    for (let i = 0; i < 8; i++) {
+      const a = this.turn + (i * tau) / 8
+      const x = wheel.x + Math.sin(a) * 1.29,
+        z = wheel.z + Math.cos(a) * 1.29
+      b.put('gem', i % 2 ? c.violet : c.iris, x, 1.19, z, 0.112, 0.184, 0.112, a, 0, 0, 'solid')
+      b.halo(c.violet, x, 1.19, z, 0.79)
+    }
+    // Spores collect around the shrine, well away from the open lanes.
+    for (let i = 0; i < 28; i++) {
+      const a = noise(i) * tau + 0.17 * t
+      const x = BED.at.x + Math.cos(a) * 1.39
+      const z = BED.at.z + Math.sin(a) * 2.82
+      const y = 1.11 + 0.68 * noise(i + 10) + 0.26 * Math.cos(i + t)
+      const glow = 0.5 + 0.5 * Math.cos(i + t * 2)
+      b.put('gem', c.verdigris, x, y, z, 0.064 * glow, 0.132 * glow, 0.064 * glow, t, 0, 0, 'solid')
+      b.halo(c.verdigris, x, y, z, 0.56 * glow)
+    }
     // Raking key casts east and slightly south.
     b.put('plane', c.black, BED.at.x + 0.44, 0.029, BED.at.z + 0.21, BED.width, 1, BED.depth, 0, 0, 0, 'shadow')
     b.put('disc', c.black, wheel.x + 0.56, 0.036, wheel.z + 0.25, 3.8, 1, 3.56, 0, 0, 0, 'shadow')
@@ -192,13 +326,26 @@ export class Loft {
       const x = ((noise(i) * 48 + t * 0.66) % 48) - 24
       const z = noise(i + 136) * 29 - 24
       if (Math.abs(x) < 12 && z > -17 && z < 1) continue
-      b.put('gem', c.chalk, x, -8.5, z, 0.81 + noise(i + 45) * 4, 0.055, 0.079, 0.017, 0, 0, 'aura')
+      b.put('gem', c.iris, x, -8.5, z, 0.81 + noise(i + 45) * 4, 0.055, 0.079, 0.017, 0, 0, 'aura')
     }
     for (let i = 0; i < 46; i++) {
       const a = noise(i + 123)
       const px = ((a * 33 + t * 0.45) % 33) - 16.5
       const pz = noise(i) * 21 - 10 + 0.57 * Math.sin(i + t)
-      b.put('gem', c.chalk, px, 0.83 + Math.sin(i + t) * 0.5, pz, 0.037, 0.12, 0.063, t + i, 0, i + t, 'ghost')
+      b.put(
+        'gem',
+        i % 3 ? c.violet : c.verdigris,
+        px,
+        0.83 + Math.sin(i + t) * 0.5,
+        pz,
+        0.037,
+        0.12,
+        0.063,
+        t + i,
+        0,
+        i + t,
+        'ghost',
+      )
     }
   }
 }

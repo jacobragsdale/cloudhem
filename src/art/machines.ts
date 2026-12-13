@@ -1,105 +1,160 @@
 import type { Actor } from '../shared'
-import { Blocks, clamp, ease, tau } from './blocks'
+import { Blocks, clamp, ease, pitch, tau } from './blocks'
 import { ink as c } from './print'
 
-function tack(b: Blocks, a: Actor, age: number, wind: number, armor: string) {
+// Split lozenge suspended between pieces of stone. In its own plane so
+// the same glyph can face up on an altar and out from a rolling axle.
+function rune(b: Blocks, light: string, scale: number, split: number) {
+  if (scale <= 0) return
+  b.push(0, 0, 0, 0, 0, 0, scale)
+  for (const s of [-1, 1]) {
+    b.push(s * (0.166 + 0.38 * split), -0.15 * split, 0, 0, 0, s * split)
+    for (const v of [-1, 1]) {
+      b.put('box', light, 0, 0.134 * v, 0, 0.078, 0.35, 0.069, 0, 0, s * v * 0.64, 'solid')
+    }
+    b.pop()
+  }
+  b.put('gem', c.chalk, 0, 0, 0.033, 0.179 * (1 - split), 0.29, 0.13, 0, 0, 0, 'solid')
+  b.pop()
+}
+
+function tack(b: Blocks, a: Actor, age: number, wind: number, stone: string, light: string, split: number) {
   const skate = a.pose === 'charge'
   const jam = a.pose === 'recover' ? 1 - ease((age - 0.42) / 0.18) : 0
   const step = a.pose === 'move' ? Math.sin(age * 22) : 0
   const fold = skate ? 1 : ease(wind)
-  const h = 0.73 - fold * 0.31 - jam * 0.14 + 0.07 * Math.abs(step)
-  b.push(0, h, -fold * 0.21, 0, 0.15 + jam * 0.91, jam * 0.09 * Math.sin(age * 48))
+  const h = 0.71 - 0.29 * fold - 0.12 * jam + 0.071 * Math.abs(step)
+  b.push(0, h, -0.18 * fold, 0, 0.09 + jam * 0.76, jam * 0.1 * Math.sin(age * 48))
   for (const s of [-1, 1]) {
-    b.push(s * 0.24, -0.03, 0, s * (0.44 + fold * 0.48), s * step * 0.37, s * (0.77 + fold * 0.54))
-    b.put('thorn', c.black, 0, -0.39, 0.06, 0.39, 1.36, 0.54, 0, Math.PI - 0.14)
-    b.put('thorn', c.peach, -0.045 * s, -0.37, 0.19, 0.18, 1.14, 0.19, 0, Math.PI - 0.13)
-    b.put('stone', c.ochre, 0.06 * s, 0, 0, 0.3, 0.27, 0.32)
+    // Each pointed skid extends forward from its own hinge. Aim along
+    // the full hip-to-toe vector to avoid folding one leg under the eye.
+    const dx = s * (0.54 - 0.26 * fold)
+    const dz = 0.62 + 0.56 * fold + 0.18 * step * s
+    const dy = 0.05 - h + 0.21 * Math.max(0, step * s)
+    const len = Math.hypot(dx, dy, dz)
+    b.push(s * (0.295 + 0.34 * split), 0.02, 0.045, Math.atan2(dx, dz), Math.atan2(Math.hypot(dx, dz), dy))
+    b.put('thorn', c.black, 0, len * 0.43, 0, 0.449, len * 1.19, 0.502)
+    b.put('thorn', stone, 0, len * 0.43, -0.046, 0.383, len * 1.15, 0.45)
+    b.put('gem', light, s * 0.077, len * 0.43, -0.177, 0.094, len, 0.116, 0, 0, s * 0.12, 'solid')
+    b.put('stone', c.black, 0, 0, 0, 0.386, 0.394, 0.38)
+    b.put('gem', light, 0, 0, -0.17, 0.228, 0.32, 0.226, 0, 0, 0, 'solid')
     b.pop()
-    if (skate) b.put('gem', c.vermilion, 0.29 * s, 0.06, -0.9, 0.115, 0.12, 2.1, 0, 0, 0, 'ghost')
+    if (skate) b.put('gem', c.magenta, 0.39 * s, 0.06, -0.9, 0.14, 0.12, 2.02, 0, 0, 0, 'ghost')
   }
-  b.put('stone', c.black, 0, 0.055, 0, 0.99, 0.59, 0.97)
-  b.put('skirt', armor, 0, 0.23, -0.065, 1, 0.22, 0.88)
-  b.put('drum', c.black, 0, 0.35, -0.06, 0.43, 0.08, 0.4)
-  b.put('drum', wind || skate ? c.white : c.vermilion, 0, 0.41, -0.06, 0.25, 0.08, 0.24, 0, 0, 0, 'solid')
-  b.put('box', c.vermilion, 0, 0.12, 0.4, 0.53, 0.105, 0.11, 0, 0, 0, 'solid')
-  b.put('thorn', c.black, 0, 0.06, 0.67, 0.28, 0.92, 0.23, 0, Math.PI / 2)
+  b.put('stone', c.black, 0, 0.09, 0, 1.05, 0.7, 1)
+  b.put('gem', stone, 0, 0.235, -0.12, 0.968, 0.41, 1.29)
+  b.put('thorn', c.black, 0, 0.039, 0.51, 0.32, 1.05, 0.27, 0, Math.PI / 2)
+  b.put('gem', light, 0, 0.22, 0.48, 0.115, 0.08, 0.72, 0, 0.21, 0, 'solid')
+  b.put('drum', c.black, 0, 0.413, 0, 0.664, 0.11, 0.629)
+  b.push(0, 0.536, 0, 0, -Math.PI / 2, Math.PI / 2)
+  rune(b, light, 1.18, split)
+  b.pop()
   b.pop()
 }
 
-function reel(b: Blocks, a: Actor, age: number, yaw: number, wind: number, armor: string, spin: number) {
-  const recoil = a.pose === 'fire' ? 0.35 : a.pose === 'recover' ? 0.35 * (1 - ease(age / 0.17)) : 0
-  // Counter-turn the axle like a caster so the three spokes stay legible.
-  b.push(0, 1, 0, -yaw + 0.42 * Math.sin(yaw), -0.57 + recoil, -spin)
-  b.put('hoop', c.black, 0, 0, 0, 1.79, 1.79, 3.2)
-  b.put('hoop', armor, 0, 0, 0.135, 1.73, 1.73, 1.47)
-  b.put('hoop', c.peach, 0, 0, 0.21, 1.59, 1.59, 0.53)
+function reel(
+  b: Blocks,
+  a: Actor,
+  age: number,
+  yaw: number,
+  wind: number,
+  stone: string,
+  light: string,
+  spin: number,
+  split: number,
+) {
+  const firing = a.pose === 'fire'
+  const recoil = firing ? 0.36 : a.pose === 'recover' ? 0.36 * (1 - ease(age / 0.17)) : 0
+  b.push(0, 1, 0, -yaw + 0.38 * Math.sin(yaw), -pitch + 0.26 + recoil, -spin)
   for (let i = 0; i < 3; i++) {
-    const on = wind >= (i + 1) / 3 - 0.038 || a.pose === 'fire'
-    b.push(0, 0, 0, 0, 0, (-tau * i) / 3)
-    b.put('box', c.black, 0, 0.43, 0, 0.22, 0.82, 0.23)
-    b.put('box', on ? c.vermilion : c.blue, 0, 0.45, 0.13, 0.116, 0.57, 0.08, 0, 0, 0, 'solid')
-    b.put('stone', on ? c.white : c.rust, 0, 0.72, 0.23, 0.29, 0.26, 0.22, 0, 0, 0, 'solid')
+    const on = wind >= (i + 1) / 3 - 0.054 || firing
+    // Three independent keystones break away from the axle when stunned.
+    b.push(0, 0, 0, 0, 0, (i * tau) / 3)
+    b.push(0, 0.28 * split, 0, 0, 0, 0.33 * split)
+    for (let j = -2; j <= 2; j++) {
+      b.push(0, 0, 0, 0, 0, j * 0.35)
+      b.put('box', c.black, 0, 0.8, 0, 0.316, 0.265, 0.34)
+      b.put('box', stone, 0, 0.842, 0.1, 0.28, 0.155, 0.24)
+      b.put('box', j === 0 ? c.moonstone : light, 0, 0.782, 0.23, 0.261, 0.052, 0.06, 0, 0, 0, 'solid')
+      b.pop()
+    }
+    b.put('gem', c.black, 0, 0.484, 0, 0.28, 0.84, 0.28)
+    b.put('gem', on ? light : c.dusk, 0, 0.48, 0.144, 0.127, 0.692, 0.139, 0, 0, 0, 'solid')
+    b.put('gem', on ? c.white : c.violet, 0, 0.876, 0.254, 0.202, 0.366, 0.161, 0, 0, 0, 'solid')
+    b.pop()
     b.pop()
   }
-  b.put('drum', c.black, 0, 0, 0.14, 0.64, 0.49, 0.64, 0, Math.PI / 2)
-  b.put('drum', c.vermilion, 0, 0, 0.41, 0.37, 0.1, 0.37, 0, Math.PI / 2, 0, 'solid')
-  b.put('drum', c.black, 0, 0, 0.47, 0.16, 0.08, 0.16, 0, Math.PI / 2)
+  b.put('drum', c.black, 0, 0, 0.12, 0.695, 0.359, 0.695, 0, Math.PI / 2)
+  b.push(0, 0, 0.371, 0, 0, spin)
+  rune(b, light, 1.15, split)
+  b.pop()
   b.pop()
 }
 
-function iron(b: Blocks, a: Actor, age: number, wind: number, armor: string) {
+function altar(b: Blocks, a: Actor, age: number, wind: number, stone: string, light: string, split: number) {
   const open = ease(a.guardBreak / 0.19)
   const walk = a.pose === 'move' ? Math.sin(age * 10) : 0
   const lift = ease(wind * 1.28)
   const stomp = a.pose === 'stamp' ? 1 : a.pose === 'recover' && !open ? 1 - ease(age / 0.25) : 0
-  const heat = open ? c.paleGold : c.vermilion
   for (const s of [-1, 1]) {
     const foot = s === 1 ? lift : 0
-    b.push(s * 0.52, 0.22 + foot * 0.91 + 0.3 * Math.max(0, s * walk), s * walk * 0.29 + foot * 0.68, 0, -0.48 * foot)
-    b.put('box', c.black, 0, 0, 0.08, 0.82, 0.44, 1.14)
-    b.put('box', armor, 0, 0.24, 0.08, 0.72, 0.28, 1.04)
-    b.put('box', heat, 0, 0.02, 0.66, 0.7, 0.1, 0.05, 0, 0, 0, 'solid')
+    b.push(s * 0.52, 0.22 + foot * 0.97 + 0.27 * Math.max(0, s * walk), s * walk * 0.29 + foot * 0.76, 0, -0.5 * foot)
+    b.put('box', c.black, 0, 0, 0.08, 0.84, 0.44, 1.17)
+    b.put('box', stone, 0, 0.24, 0.08, 0.72, 0.28, 1.04)
+    b.put('box', light, 0, 0.03, 0.678, 0.68, 0.102, 0.048, 0, 0, 0, 'solid')
     b.pop()
   }
   b.push(
     0,
-    1.05 + lift * 0.48 - 0.29 * stomp + 0.11 * Math.abs(walk),
+    1.01 + lift * 0.45 - 0.28 * stomp + 0.11 * Math.abs(walk),
     0,
     0,
-    -0.26 * lift + 0.18 * stomp,
+    -0.29 * lift + 0.18 * stomp,
     0.24 * lift + walk * 0.08,
   )
-  b.put('box', c.black, 0, 0, 0, 1.72, 1, 1.36)
-  b.put('box', armor, 0, 0.39, 0, 1.83, 0.42, 1.48)
-  b.put('box', c.ochre, 0, 0.26, 0, 1.89, 0.08, 1.52)
-  b.put('box', heat, 0, 0.03, 0.69, 1.28, 0.21, 0.05, 0, 0, 0, 'solid')
+  b.put('box', c.black, 0, 0, 0, 1.77, 1, 1.48)
+  b.put('box', light, 0, 0.091, 0, 1.81, 0.093, 1.505, 0, 0, 0, 'solid')
+  b.put('box', stone, 0, 0.38, 0, 1.88, 0.39, 1.58)
+  b.put('box', c.night, 0, 0.584, 0, 1.59, 0.108, 1.32)
   for (const s of [-1, 1]) {
-    b.push(s * (0.44 + open * 0.65), -0.03, 0.76 - open * 0.45, s * open * 1.18, 0, -0.37 * s * open)
-    b.put('box', c.black, 0, 0, 0, 0.81, 1.14, 0.32)
-    b.put('box', armor, 0, 0, 0.16, 0.69, 0.99, 0.17)
-    for (const i of [-1, 1]) b.put('box', c.peach, i * 0.15, 0, 0.25, 0.07, 0.78, 0.04)
+    // Bifurcate the shield and leave the bright core fully exposed.
+    b.push(s * (0.46 + 0.67 * open), -0.03, 0.8 - 0.46 * open, s * open * 1.26, 0, -0.39 * s * open)
+    b.put('box', c.black, 0, 0, 0, 0.873, 1.22, 0.36)
+    b.put('box', stone, 0, 0, 0.16, 0.74, 1.047, 0.19)
+    b.put('box', c.moonstone, 0, 0.594, 0, 0.772, 0.113, 0.329)
+    b.put('box', light, -s * 0.26, 0, 0.271, 0.075, 0.836, 0.064, 0, 0, 0, 'solid')
+    b.put('gem', light, 0.073 * s, 0, 0.266, 0.208, 0.511, 0.074, 0, 0, 0, 'solid')
     b.pop()
-    b.put('box', c.black, s * 0.55, 0.77, -0.13, 0.21, 0.52, 0.28)
+    for (const z of [-1, 1]) {
+      b.push(s * (0.698 + 0.14 * open), 0.684, z * 0.59)
+      b.put('box', c.black, 0, 0, 0, 0.389, 0.374, 0.366)
+      b.put('box', c.moonstone, 0, 0.162, 0, 0.288, 0.128, 0.257)
+      b.put('box', light, 0, 0.25, 0, 0.16, 0.065, 0.161, 0, 0, 0, 'solid')
+      b.pop()
+    }
   }
-  b.put('box', c.black, 0, 0.99, -0.13, 1.24, 0.23, 0.32)
-  b.put('box', c.rust, 0, 1.06, -0.13, 0.76, 0.22, 0.34)
-  b.put('box', c.black, 0, 0.61, 0.36, 1.25, 0.12, 0.45)
-  b.put('box', heat, 0, 0.69, 0.36, 0.97, 0.06, 0.22, 0, 0, 0, 'solid')
+  b.push(0, 0.773, 0, 0, -Math.PI / 2)
+  rune(b, light, 1.73, Math.max(open, split))
+  b.pop()
   if (open) {
-    const glow = open * (1.5 + 0.21 * Math.sin(age * 21))
-    b.put('gem', c.white, 0, 0.45, 0.93, 0.71 * open, 1.04, 0.57, 0, 0, 0, 'solid')
-    b.put('stone', c.paleGold, 0, 0.45, 0.94, glow, glow, glow, 0, 0, 0, 'aura')
-    b.put('gem', c.paleGold, 0, 0.6, 0.93, 2.18 * open, 0.12, 0.22, 0, 0, 0, 'solid')
+    b.put('gem', c.paleGold, 0, 0.54, 0.64, 0.83 * open, 1.16, 0.698, 0, 0, 0, 'solid')
+    b.put('gem', c.white, 0, 0.65, 0.74, 1.71 * open, 0.126, 0.29, 0, 0, 0, 'solid')
   }
   b.pop()
 }
 
-export function machine(b: Blocks, a: Actor, yaw: number, age: number, hit: number, spin: number) {
+export function machine(b: Blocks, a: Actor, yaw: number, age: number, hit: number, spin: number, time = age) {
   const wind = a.tell ? clamp(1 - a.tell.remaining / a.tell.duration) : 0
-  const armor = hit ? c.white : c.slate
-  b.push(0, hit * 0.14, 0, yaw, -0.34 * hit, a.stun ? 0.23 * Math.cos(age * 22) : 0)
-  if (a.kind === 'tack') tack(b, a, age, wind, armor)
-  if (a.kind === 'reel') reel(b, a, age, yaw, wind, armor, spin)
-  if (a.kind === 'press') iron(b, a, age, wind, armor)
+  const split = ease(a.stun / 0.16)
+  const launch = a.pose === 'charge' || a.pose === 'fire' || a.pose === 'stamp'
+  const light = split || a.guardBreak ? c.slate : launch ? c.magenta : a.tell ? c.vermilion : c.violet
+  const stone = hit ? c.chalk : c.slate
+  const y = a.kind === 'press' ? 1.94 + 0.45 * wind : a.kind === 'tack' ? 1.27 - 0.3 * wind : 1.23
+  const glow = launch ? 2.58 : 1.48 + wind * 0.59 + 0.17 * Math.cos(time * 5 + a.id)
+  if (!split) b.halo(a.guardBreak ? c.saffron : light, 0, y, 0, glow)
+  b.push(0, hit * 0.14, 0, yaw, -0.34 * hit, split * 0.27 * Math.cos(age * 22))
+  if (a.kind === 'tack') tack(b, a, age, wind, stone, light, split)
+  if (a.kind === 'reel') reel(b, a, age, yaw, wind, stone, light, spin, split)
+  if (a.kind === 'press') altar(b, a, age, wind, stone, light, split)
   b.pop()
 }
