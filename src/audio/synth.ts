@@ -1,5 +1,6 @@
-// Reserve room for warnings and the thread even in a pile of simultaneous impacts.
-const limits = { music: 22, air: 18, effect: 24, warning: 10, accent: 12 }
+// Budget for two overlapping pads, the paired pluck and queued drums.
+// Keep two simultaneous warnings and the thread clear of ordinary impacts.
+const limits = { music: 28, air: 18, effect: 20, warning: 8, accent: 12 }
 type Bus = keyof typeof limits
 export const PULSE = 60 / 96
 export const EIGHTH = PULSE / 3
@@ -11,7 +12,9 @@ interface Note {
   length: number
   bus?: Bus
   pan?: number
+  panTo?: number
   wave?: OscillatorType | 'noise'
+  cutoff?: [from: number, to: number, seconds: number]
   to?: number
   slide?: number
   attack?: number
@@ -61,7 +64,7 @@ export class Synth {
     this.bed = ctx.createGain()
     this.bed.connect(this.mix)
     this.echo = ctx.createBiquadFilter()
-    this.echo.frequency.value = 1650
+    this.echo.frequency.value = 1850
     this.clearEcho()
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
@@ -69,19 +72,26 @@ export class Synth {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   }
 
-  // Two dark reflections across the roof. Rebuild on replay to flush the delay lines.
+  // A close stone wall, then two softer returns from across the aqueduct.
   private clearEcho() {
     this.echo.disconnect()
     for (const node of this.taps) node.disconnect()
     this.taps.length = 0
-    for (const side of [-1, 1]) {
+    const floor = this.ctx.createBiquadFilter()
+    floor.type = 'highpass'
+    floor.frequency.value = 320
+    this.echo.connect(floor)
+    this.taps.push(floor)
+    for (const [time, level, position] of [
+      [0.061, 0.12, 0.45], [1.5 * EIGHTH, 0.23, -0.78], [2.5 * EIGHTH, 0.13, 0.85],
+    ] as const) {
       const delay = this.ctx.createDelay()
       const gain = this.ctx.createGain()
       const pan = this.ctx.createStereoPanner()
-      delay.delayTime.value = EIGHTH * (side < 0 ? 1.5 : 2.5)
-      gain.gain.value = side < 0 ? 0.18 : 0.1
-      pan.pan.value = side * 0.7
-      this.echo.connect(delay).connect(gain).connect(pan).connect(this.bed)
+      delay.delayTime.value = time
+      gain.gain.value = level
+      pan.pan.value = position
+      floor.connect(delay).connect(gain).connect(pan).connect(this.bed)
       this.taps.push(delay, gain, pan)
     }
   }
@@ -90,20 +100,30 @@ export class Synth {
     ramp(this.master.gain, on ? 0.82 : 0, this.ctx.currentTime, on ? 0.045 : 0.025)
   }
 
-  duck(now: number) {
+  duck(now: number, duration = 0.11) {
     ramp(this.bed.gain, 0.52, now, 0.025)
-    this.bed.gain.setTargetAtTime(1, now + 0.11, 0.105)
+    this.bed.gain.setTargetAtTime(1, now + duration, 0.105)
+  }
+
+  // A struck rim has a quick, slightly sharp attack and inharmonic modes
+  // that die away well before the bowl stops ringing.
+  glass(note: Pick<Note, 'at' | 'bus' | 'hz' | 'pan' | 'gain' | 'length' | 'echo'>) {
+    const { hz, length, gain } = note
+    this.play({ ...note, hz: hz * 1.009, to: hz, slide: 0.019, attack: 0.002 })
+    this.play({ ...note, hz: hz * 2.71, length: length * 0.32, gain: gain * 0.34 })
+    this.play({ ...note, hz: hz * 4.08, length: length * 0.13, gain: gain * 0.19, attack: 0.001 })
   }
 
   play({
-    at, hz, gain, length, bus = 'effect', wave = 'sine', pan = 0,
+    at, hz, gain, length, bus = 'effect', wave = 'sine', pan = 0, panTo, cutoff,
     to, slide = length, attack = 0.003, hold = 0, swell, q = 1, echo, owner,
   }: Note) {
     if (this.count[bus] >= limits[bus]) return
     const ctx = this.ctx
     const env = ctx.createGain()
     const stereo = ctx.createStereoPanner()
-    stereo.pan.value = pan
+    stereo.pan.setValueAtTime(pan, at)
+    if (panTo !== undefined) stereo.pan.linearRampToValueAtTime(panTo, at + slide)
     env.connect(stereo).connect(bus === 'music' || bus === 'air' ? this.bed : this.mix)
     if (echo) stereo.connect(this.echo)
     const nodes: AudioNode[] = [env, stereo]
@@ -122,7 +142,14 @@ export class Synth {
     } else {
       source = ctx.createOscillator()
       source.type = wave
-      source.connect(env)
+      if (cutoff) {
+        const filter = ctx.createBiquadFilter()
+        filter.frequency.setValueAtTime(cutoff[0], at)
+        filter.frequency.exponentialRampToValueAtTime(cutoff[1], at + cutoff[2])
+        filter.Q.value = q
+        source.connect(filter).connect(env)
+        nodes.push(filter)
+      } else source.connect(env)
       frequency = source.frequency
     }
     frequency.setValueAtTime(hz, at)
@@ -135,7 +162,7 @@ export class Synth {
     env.gain.linearRampToValueAtTime(gain, at + attack)
     env.gain.setValueAtTime(gain, at + attack + hold)
     if (swell) env.gain.linearRampToValueAtTime(0, end)
-    else env.gain.exponentialRampToValueAtTime(0.00001, end)
+    else env.gain.exponentialRampToValueAtTime(gain * 0.001, end)
     const voice = { at, bus, owner, source, envelope: env.gain, nodes }
     this.voices.add(voice)
     this.count[bus]++
@@ -156,11 +183,13 @@ export class Synth {
   // Also cancel sources scheduled ahead of the playhead, including an interrupted tell.
   stop(bus?: Bus, owner?: number) {
     const now = this.ctx.currentTime
+    if (owner === undefined && (!bus || bus === 'music')) this.clearEcho()
     for (const voice of this.voices) {
       if (bus && voice.bus !== bus) continue
       if (owner !== undefined && owner !== voice.owner) continue
       if (voice.at >= now) {
         voice.source.stop(now)
+        this.remove(voice)
         continue
       }
       const gain = voice.envelope
@@ -177,7 +206,6 @@ export class Synth {
 
   reset() {
     this.stop()
-    this.clearEcho()
     ramp(this.bed.gain, 1, this.ctx.currentTime, 0.03)
   }
 
